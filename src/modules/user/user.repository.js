@@ -2,7 +2,9 @@ import prisma from '../../config/database.js';
 
 export const userRepository = {
   findAll: async () => {
-    return await prisma.user.findMany();
+    return await prisma.user.findMany({
+      orderBy: { created_at: 'desc' }
+    });
   },
 
   findById: async (id) => {
