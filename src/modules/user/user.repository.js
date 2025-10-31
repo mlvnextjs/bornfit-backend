@@ -3,6 +3,7 @@ import prisma from '../../config/database.js';
 export const userRepository = {
   findAll: async () => {
     return await prisma.user.findMany({
+      where: { is_deleted: false },
       orderBy: { created_at: 'desc' }
     });
   },
@@ -11,10 +12,31 @@ export const userRepository = {
     return await prisma.user.findUnique({ where: { id: Number(id) } });
   },
 
+  findByEmail: async (email) => {
+    return await prisma.user.findUnique({ where: { email } });
+  },
+
+  findAllPaginated: async ({ page = 1, limit = 10 }) => {
+    const skip = (page - 1) * limit;
+    const users = await prisma.user.findMany({
+      skip,
+      take: limit,
+      orderBy: { created_at: 'desc' }
+    });
+    const total = await prisma.user.count();
+    return {
+      users,
+      total,
+      page,
+      limit,
+      hasNext: skip + users.length < total,
+      hasPrev: page > 1
+    };
+  },
+
   create: async (data) => {
     return await prisma.user.create({ data });
   },
-
 
   update: async (id, data) => {
     return await prisma.user.update({
@@ -29,5 +51,4 @@ export const userRepository = {
       data: { is_deleted: true },
     });
   },
-
 };

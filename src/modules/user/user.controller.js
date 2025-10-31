@@ -4,13 +4,83 @@ import { userRepository } from './user.repository.js';
 export const userController = {
   getAllUsers: async (req, res) => {
     const users = await userRepository.findAll();
-    res.json(users);
+    const mod = await import('../membership/membership.repository.js');
+    const now = new Date();
+    // Update status membership jika expired untuk setiap user
+    const usersWithMembership = await Promise.all(users.map(async (user) => {
+      const membership = await mod.membershipRepository.findByUserId(user.id);
+      if (membership) {
+        if (membership.end_date < now && membership.is_active) {
+          await mod.membershipRepository.update(membership.id, { is_active: false });
+          membership.is_active = false;
+        } else if (membership.start_date <= now && membership.end_date >= now && !membership.is_active) {
+          await mod.membershipRepository.update(membership.id, { is_active: true });
+          membership.is_active = true;
+        }
+        user.membership = membership;
+      }
+      return user;
+    }));
+    res.json(usersWithMembership);
   },
 
   getUserById: async (req, res) => {
     const user = await userRepository.findById(req.params.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
+
+    // Cek dan update status membership jika expired
+    try {
+      const mod = await import('../membership/membership.repository.js');
+      const membership = await mod.membershipRepository.findByUserId(user.id);
+      if (membership) {
+        const now = new Date();
+        if (membership.end_date < now && membership.is_active) {
+          await mod.membershipRepository.update(membership.id, { is_active: false });
+          membership.is_active = false;
+        } else if (membership.start_date <= now && membership.end_date >= now && !membership.is_active) {
+          await mod.membershipRepository.update(membership.id, { is_active: true });
+          membership.is_active = true;
+        }
+        user.membership = membership;
+      }
+    } catch (err) {
+      console.log('Failed to update membership status:', updateErr.message);
+      return res.status(500).json({
+        message: 'Failed to update membership status',
+        error: updateErr.message,
+      });
+    }
+
     res.json(user);
+  },
+
+  getAllUsersPaginated: async (req, res) => {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const result = await userRepository.findAllPaginated({ page, limit });
+
+    const mod = await import('../membership/membership.repository.js');
+    const now = new Date();
+    // Update status membership jika expired untuk setiap user
+    const usersWithMembership = await Promise.all(result.users.map(async (user) => {
+      const membership = await mod.membershipRepository.findByUserId(user.id);
+      if (membership) {
+        if (membership.end_date < now && membership.is_active) {
+          await mod.membershipRepository.update(membership.id, { is_active: false });
+          membership.is_active = false;
+        } else if (membership.start_date <= now && membership.end_date >= now && !membership.is_active) {
+          await mod.membershipRepository.update(membership.id, { is_active: true });
+          membership.is_active = true;
+        }
+        user.membership = membership;
+      }
+      return user;
+    }));
+    
+    res.json({
+      ...result,
+      users: usersWithMembership
+    });
   },
 
   createUser: async (req, res) => {
@@ -31,33 +101,50 @@ export const userController = {
     const finalQrCode = (role === "admin" || role === "opscan") ? nowWib.toISOString() : qr_code;
 
     // Buat user baru
-    const newUser = await userRepository.create({
-      name,
-      email,
-      qr_code: finalQrCode,
-      role,
-      password: hashedPassword,
-      photo: photoPath,
-      created_at: nowWib,
-      updated_at: nowWib,
-    });
-
-    // Jika ada membership di body, buat membership untuk user baru
-    let newMembership = null;
-    if (membership && membership.start_date && membership.end_date) {
-      // Import repository secara dinamis agar tidak circular
-      const mod = await import('../membership/membership.repository.js');
-      newMembership = await mod.membershipRepository.create({
-        user_id: newUser.id,
-        start_date: new Date(membership.start_date),
-        end_date: new Date(membership.end_date),
-        is_active: true,
+    try {
+      const newUser = await userRepository.create({
+        name,
+        email,
+        qr_code: finalQrCode,
+        role,
+        password: hashedPassword,
+        photo: photoPath,
         created_at: nowWib,
         updated_at: nowWib,
       });
-    }
 
-  res.status(201).json({ user: newUser, membership: newMembership });
+      let membershipStatus = false;
+      if (membership && membership.start_date && membership.end_date) {
+        const startDate = new Date(membership.start_date);
+        const endDate = new Date(membership.end_date);
+        if (nowWib >= startDate && nowWib <= endDate) {
+          membershipStatus = true;
+        }
+      }
+
+      // Jika ada membership di body, buat membership untuk user baru
+      let newMembership = null;
+      if (membership && membership.start_date && membership.end_date) {
+        // Import repository secara dinamis agar tidak circular
+        const mod = await import('../membership/membership.repository.js');
+        newMembership = await mod.membershipRepository.create({
+          user_id: newUser.id,
+          start_date: new Date(membership.start_date),
+          end_date: new Date(membership.end_date),
+          is_active: membershipStatus,
+          created_at: nowWib,
+          updated_at: nowWib,
+        });
+      }
+
+      res.status(201).json({ user: newUser, membership: newMembership });
+    } catch (error) {
+      // Prisma error code P2002 untuk unique constraint
+      if (error.code === 'P2002' && error.meta?.target?.includes('email')) {
+        return res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Email is already registered' });
+      }
+      res.status(500).json({ code: 'UNKNOWN_ERROR', message: error.message });
+    }
   },
 
   updateUser: async (req, res) => {
@@ -70,6 +157,13 @@ export const userController = {
         return res.status(404).json({ message: 'User not found' });
       }
 
+      // Cek jika email diubah dan sudah dipakai user lain
+      if (email && email !== existing.email) {
+        const userWithEmail = await userRepository.findByEmail(email);
+        if (userWithEmail && userWithEmail.id !== existing.id) {
+          return res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Email is already registered to another user' });
+        }
+      }
 
       // Ambil waktu WIB
       const nowUtc = new Date();
@@ -108,7 +202,11 @@ export const userController = {
         membership: newMembership,
       });
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      // Prisma error code P2002 untuk unique constraint
+      if (error.code === 'P2002' && error.meta?.target?.includes('email')) {
+        return res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Email is already registered' });
+      }
+      res.status(500).json({ code: 'UNKNOWN_ERROR', message: error.message });
     }
   },
 
