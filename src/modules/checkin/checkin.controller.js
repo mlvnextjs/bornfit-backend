@@ -27,20 +27,20 @@ export const checkinController = {
     try {
   const { qr_code, latitude, longitude } = req.body;
 
-      // cari user berdasarkan qr code
+      // Find user by QR code
       const user = await checkinRepository.findUserByQrCode(qr_code);
       if (!user) {
-        return res.status(404).json({ message: 'Member tidak ditemukan' });
+        return res.status(404).json({ message: 'Member not found' });
       }
 
-      // cari membership user
+      // Find user's membership
       const membership = await checkinRepository.findMembershipByUserId(user.id);
       if (!membership) {
-        return res.status(400).json({ message: 'Membership tidak ditemukan' });
+        return res.status(400).json({ message: 'Membership not found' });
       }
 
-      // validasi membership masih aktif
-      // Ambil waktu sekarang dalam UTC lalu tambahkan offset +7 jam (WIB)
+      // Validate membership is still active
+      // Get current time in UTC and add +7 hours offset (WIB)
       const nowUtc = new Date();
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       const endDate = new Date(membership.end_date);
@@ -50,11 +50,10 @@ export const checkinController = {
       if (membership.is_active === false || endDateAsUtc  < nowUtc) {
         return res
           .status(400)
-          .json({ message: 'Membership sudah tidak aktif atau expired' });
-          // .json({ message: 'Membership sudah tidak aktif atau expired - ' + nowUtc.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) });
+          .json({ message: 'Membership is no longer active or expired' });
       }
 
-      // set created_at manual ke WIB
+      // Set created_at manually to WIB
       const checkin = await checkinRepository.create({
         user_id: user.id,
         checkin_time: nowWib,
@@ -63,10 +62,10 @@ export const checkinController = {
         longitude: longitude ?? null,
       });
 
-      // Ambil detail user (tanpa password)
+      // Get user details (without password)
       const { password, ...userDetail } = user;
       res.status(201).json({
-        message: `Check-in berhasil untuk ${user.name} pada ${nowUtc.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}`,
+        message: `Check-in successful for ${user.name} at ${nowUtc.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' })}`,
         data: {
           ...checkin,
           user: {

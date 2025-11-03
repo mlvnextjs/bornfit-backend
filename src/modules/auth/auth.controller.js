@@ -7,36 +7,36 @@ export const authController = {
     try {
   const { email, password, latitude, longitude } = req.body;
 
-      // cek user by email
+      // Check user by email
       const user = await authRepository.findByEmail(email);
-      if (!user) return res.status(404).json({ message: 'User tidak ditemukan' });
+      if (!user) return res.status(404).json({ message: 'User not found' });
 
-      // hanya admin yang boleh login
+      // Only admin is allowed to login
       if (user.role !== 'admin' && user.role !== 'opscan') {
-        return res.status(403).json({ message: 'Hanya admin & opscan yang dapat login' });
+        return res.status(403).json({ message: 'Only admin & opscan can login' });
       }
 
-      // verifikasi password
+      // Verify password
       const isMatch = await bcrypt.compare(password, user.password);
       if (!isMatch) {
-        return res.status(401).json({ message: 'Password salah' });
+        return res.status(401).json({ message: 'Incorrect password' });
       }
 
-      // buat JWT
+      // Create JWT
       const token = jwt.sign(
         { id: user.id, name: user.name, role: user.role },
         process.env.JWT_SECRET,
         { expiresIn: '2h' }
       );
 
-      // update lokasi user jika ada
+      // Update user location if provided
       let updatedUser = user;
       if (latitude && longitude) {
         updatedUser = await authRepository.updateLocation(user.id, latitude, longitude);
       }
 
       res.json({
-        message: 'Login berhasil',
+        message: 'Login successful',
         token,
         user: {
           id: updatedUser.id,
