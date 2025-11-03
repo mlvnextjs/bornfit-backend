@@ -5,7 +5,7 @@ import uploadPhoto from '../../../middlewares/uploadPhoto.js';
 
 const router = express.Router();
 
-router.get('/', authenticateJWT, authorizeAdmin, userController.getAllUsers);
+router.get('/', authenticateJWT, userController.getAllUsers);
 router.get('/paginated', authenticateJWT, authorizeAdmin, userController.getAllUsersPaginated);
 router.get('/:id', authenticateJWT, authorizeAdmin, userController.getUserById);
 router.post('/', authenticateJWT, authorizeAdmin, uploadPhoto.single('photo'), userController.createUser);
