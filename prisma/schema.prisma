@@ -24,6 +24,8 @@ model User {
   latitude    Float?
   longitude   Float?
   is_deleted  Boolean   @default(false)
+  memberSessions PersonalTrainerSession[] @relation("MemberSession")
+  ptSessions PersonalTrainerSession[] @relation("PTSession")
 }
 
 model Membership {
@@ -47,4 +49,44 @@ model Checkin {
   created_at   DateTime  @default(now())
   latitude     Float?
   longitude    Float?
+}
+
+enum PTSessionStatus {
+  aktif
+  selesai
+  batal
+}
+
+model PTSessionPlan {
+  id                  Int      @id @default(autoincrement())
+  name                String
+  duration            Int      // dalam hari
+  max_session         Int
+  price               Float
+  minutes_per_session Int      @default(60)
+  description         String?
+  created_at          DateTime @default(now())
+  updated_at          DateTime @default(now())
+  created_by          String?
+  updated_by          String?
+  sessions            PersonalTrainerSession[]
+}
+
+model PersonalTrainerSession {
+  id                Int              @id @default(autoincrement())
+  pt_session_plan_id Int
+  user_member_id    Int
+  user_pt_id        Int
+  join_date         DateTime         @default(now())
+  status            PTSessionStatus  @default(aktif)
+  pt_session_plan   PTSessionPlan    @relation(fields: [pt_session_plan_id], references: [id])
+  user_member       User             @relation("MemberSession", fields: [user_member_id], references: [id])
+  user_pt           User             @relation("PTSession", fields: [user_pt_id], references: [id])
+  created_at        DateTime         @default(now())
+  updated_at        DateTime         @default(now())
+  created_by        String?
+  updated_by        String?
+
+  booking_start     DateTime?
+  booking_end       DateTime?
 }

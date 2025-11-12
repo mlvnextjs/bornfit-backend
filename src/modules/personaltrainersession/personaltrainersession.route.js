@@ -1,0 +1,16 @@
+import express from 'express';
+import { personalTrainerSessionController } from './personaltrainersession.controller.js';
+import { authenticateJWT, authorizeAdmin } from '../../../middlewares/auth.js';
+
+const router = express.Router();
+
+router.get('/', authenticateJWT, personalTrainerSessionController.getAll);
+router.get('/:id', authenticateJWT, personalTrainerSessionController.getById);
+router.post('/', authenticateJWT, authorizeAdmin, personalTrainerSessionController.create);
+router.put('/:id', authenticateJWT, authorizeAdmin, personalTrainerSessionController.update);
+router.delete('/:id', authenticateJWT, authorizeAdmin, personalTrainerSessionController.delete);
+
+// Endpoint booking PT session (hanya member)
+router.post('/book', authenticateJWT, personalTrainerSessionController.book);
+
+export default router;
