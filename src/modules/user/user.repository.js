@@ -37,7 +37,8 @@ export const userRepository = {
       where: { is_deleted: false },
       orderBy: { created_at: 'desc' }
     });
-    const total = await prisma.user.count();
+    // const total = await prisma.user.count();
+    const total = await prisma.user.count({ where: { is_deleted: false } });
     return {
       users,
       total,
