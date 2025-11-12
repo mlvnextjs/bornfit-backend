@@ -8,6 +8,19 @@ export const userRepository = {
     });
   },
 
+  findBySearch: async (search) => {
+    return await prisma.user.findMany({
+      where: {
+        is_deleted: false,
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } }
+        ]
+      },
+      orderBy: { created_at: 'desc' }
+    });
+  },
+
   findById: async (id) => {
     return await prisma.user.findUnique({ where: { id: Number(id) } });
   },
@@ -21,6 +34,7 @@ export const userRepository = {
     const users = await prisma.user.findMany({
       skip,
       take: limit,
+      where: { is_deleted: false },
       orderBy: { created_at: 'desc' }
     });
     const total = await prisma.user.count();

@@ -3,7 +3,13 @@ import { userRepository } from './user.repository.js';
 
 export const userController = {
   getAllUsers: async (req, res) => {
-    const users = await userRepository.findAll();
+    let users;
+    const search = req.query.search;
+    if (search) {
+      users = await userRepository.findBySearch(search);
+    } else {
+      users = await userRepository.findAll();
+    }
     const mod = await import('../membership/membership.repository.js');
     const now = new Date();
     // Update status membership jika expired untuk setiap user
