@@ -16,4 +16,21 @@ export const ptSessionPlanRepository = {
   delete: async (id) => {
     return await prisma.pTSessionPlan.delete({ where: { id: Number(id) } });
   },
+  findAllPaginated: async ({ page = 1, limit = 10 }) => {
+    const skip = (page - 1) * limit;
+    const plans = await prisma.pTSessionPlan.findMany({
+      skip,
+      take: limit,
+      orderBy: { created_at: 'desc' }
+    });
+    const total = await prisma.pTSessionPlan.count();
+    return {
+      plans,
+      total,
+      page,
+      limit,
+      hasNext: skip + plans.length < total,
+      hasPrev: page > 1
+    };
+  }
 };

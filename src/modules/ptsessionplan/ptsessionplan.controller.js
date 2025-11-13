@@ -5,6 +5,12 @@ export const ptSessionPlanController = {
     const plans = await ptSessionPlanRepository.findAll();
     res.json(plans);
   },
+  getAllPaginated: async (req, res) => {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const result = await ptSessionPlanRepository.findAllPaginated({ page, limit });
+    res.json(result);
+  },
   getById: async (req, res) => {
     const plan = await ptSessionPlanRepository.findById(req.params.id);
     if (!plan) return res.status(404).json({ message: 'Plan not found' });

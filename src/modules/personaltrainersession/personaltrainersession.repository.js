@@ -34,4 +34,22 @@ export const personalTrainerSessionRepository = {
         }
       });
   },
+
+  findAllPaginated: async ({ page = 1, limit = 10 }) => {
+    const skip = (page - 1) * limit;
+    const sessions = await prisma.personalTrainerSession.findMany({
+      skip,
+      take: limit,
+      orderBy: { created_at: 'desc' }
+    });
+    const total = await prisma.personalTrainerSession.count();
+    return {
+      sessions,
+      total,
+      page,
+      limit,
+      hasNext: skip + sessions.length < total,
+      hasPrev: page > 1
+    };
+  },
 };

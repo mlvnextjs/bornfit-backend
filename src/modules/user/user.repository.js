@@ -1,4 +1,4 @@
-import prisma from '../../config/database.js';
+  import prisma from '../../config/database.js';
 
 export const userRepository = {
   findAll: async () => {
@@ -64,6 +64,16 @@ export const userRepository = {
     return await prisma.user.update({
       where: { id: Number(id) },
       data: { is_deleted: true },
+    });
+  },
+
+  findByRole: async (role) => {
+    return await prisma.user.findMany({
+      where: {
+        is_deleted: false,
+        role,
+      },
+      orderBy: { created_at: 'desc' }
     });
   },
 };

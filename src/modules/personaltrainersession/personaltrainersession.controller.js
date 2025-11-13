@@ -5,6 +5,12 @@ export const personalTrainerSessionController = {
     const sessions = await personalTrainerSessionRepository.findAll();
     res.json(sessions);
   },
+  getAllPaginated: async (req, res) => {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const result = await personalTrainerSessionRepository.findAllPaginated({ page, limit });
+    res.json(result);
+  },
   getById: async (req, res) => {
     const session = await personalTrainerSessionRepository.findById(req.params.id);
     if (!session) return res.status(404).json({ message: 'Session not found' });

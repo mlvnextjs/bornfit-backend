@@ -26,6 +26,7 @@ model User {
   is_deleted  Boolean   @default(false)
   memberSessions PersonalTrainerSession[] @relation("MemberSession")
   ptSessions PersonalTrainerSession[] @relation("PTSession")
+  ptsessionBookings PTSessionBooking[] @relation("UserMember")
 }
 
 model Membership {
@@ -70,6 +71,7 @@ model PTSessionPlan {
   created_by          String?
   updated_by          String?
   sessions            PersonalTrainerSession[]
+  ptSessionBookings   PTSessionBooking[]
 }
 
 model PersonalTrainerSession {
@@ -89,4 +91,21 @@ model PersonalTrainerSession {
 
   booking_start     DateTime?
   booking_end       DateTime?
+  ptSessionBookings PTSessionBooking[]
+}
+model PTSessionBooking {
+  id                         Int      @id @default(autoincrement())
+  user_member_id             Int
+  pt_session_plan_id         Int
+  personal_trainer_session_id Int
+  booking_time               DateTime
+  status                     String   // e.g. 'booked', 'completed', 'cancelled'
+  created_at                 DateTime @default(now())
+  updated_at                 DateTime @default(now())
+  created_by                 String?
+  updated_by                 String?
+
+  user_member                User     @relation("UserMember", fields: [user_member_id], references: [id])
+  pt_session_plan            PTSessionPlan @relation(fields: [pt_session_plan_id], references: [id])
+  personal_trainer_session   PersonalTrainerSession @relation(fields: [personal_trainer_session_id], references: [id])
 }

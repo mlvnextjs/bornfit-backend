@@ -230,4 +230,41 @@ export const userController = {
       }
     },
 
+    getAllUsersByFilter: async (req, res) => {
+        const { role, membership } = req.query;
+        try {
+          let users;
+          if (role) {
+            users = await userRepository.findByRole(role);
+          } else {
+            users = await userRepository.findAll();
+          }
+          const mod = await import('../membership/membership.repository.js');
+          const now = new Date();
+          let usersWithMembership = await Promise.all(users.map(async (user) => {
+            const membershipData = await mod.membershipRepository.findByUserId(user.id);
+            if (membershipData) {
+              if (membershipData.end_date < now && membershipData.is_active) {
+                await mod.membershipRepository.update(membershipData.id, { is_active: false });
+                membershipData.is_active = false;
+              } else if (membershipData.start_date <= now && membershipData.end_date >= now && !membershipData.is_active) {
+                await mod.membershipRepository.update(membershipData.id, { is_active: true });
+                membershipData.is_active = true;
+              }
+              user.membership = membershipData;
+            }
+            return user;
+          }));
+          // Filter membership status jika ada query membership
+          if (membership === 'active') {
+            usersWithMembership = usersWithMembership.filter(u => u.membership && u.membership.is_active);
+          } else if (membership === 'inactive') {
+            usersWithMembership = usersWithMembership.filter(u => u.membership && !u.membership.is_active);
+          }
+          res.json(usersWithMembership);
+        } catch (error) {
+          res.status(500).json({ error: 'Internal server error' });
+        }
+      },
+
 };

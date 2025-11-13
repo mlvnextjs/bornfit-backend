@@ -5,6 +5,7 @@ import { authenticateJWT, authorizeAdmin } from '../../../middlewares/auth.js';
 const router = express.Router();
 
 router.get('/', authenticateJWT, personalTrainerSessionController.getAll);
+router.get('/paginated', authenticateJWT, personalTrainerSessionController.getAllPaginated);
 router.get('/:id', authenticateJWT, personalTrainerSessionController.getById);
 router.post('/', authenticateJWT, authorizeAdmin, personalTrainerSessionController.create);
 router.put('/:id', authenticateJWT, authorizeAdmin, personalTrainerSessionController.update);
@@ -12,5 +13,6 @@ router.delete('/:id', authenticateJWT, authorizeAdmin, personalTrainerSessionCon
 
 // Endpoint booking PT session (hanya member)
 router.post('/book', authenticateJWT, personalTrainerSessionController.book);
+
 
 export default router;
