@@ -2,8 +2,14 @@ import { ptSessionPlanRepository } from './ptsessionplan.repository.js';
 
 export const ptSessionPlanController = {
   getAll: async (req, res) => {
-    const plans = await ptSessionPlanRepository.findAll();
-    res.json(plans);
+      const search = req.query.search;
+      let plans;
+      if (search) {
+        plans = await ptSessionPlanRepository.findBySearch(search);
+      } else {
+        plans = await ptSessionPlanRepository.findAll();
+      }
+      res.json(plans);
   },
   getAllPaginated: async (req, res) => {
     const page = parseInt(req.query.page) || 1;

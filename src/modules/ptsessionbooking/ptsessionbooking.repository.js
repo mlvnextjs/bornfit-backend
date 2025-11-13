@@ -1,8 +1,34 @@
-import prisma from '../../config/database.js';
+  import prisma from '../../config/database.js';
 
 export const ptsessionBookingRepository = {
   findAll: async () => {
     return await prisma.pTSessionBooking.findMany({
+      include: {
+        user_member: true,
+        pt_session_plan: true,
+        personal_trainer_session: true,
+      },
+      orderBy: { booking_time: 'desc' }
+    });
+  },
+
+  findBySearch: async (search) => {
+    return await prisma.pTSessionBooking.findMany({
+      where: {
+        is_deleted: false,
+        OR: [
+          {
+            user_member: {
+              name: { contains: search, mode: 'insensitive' }
+            }
+          },
+          {
+            pt_session_plan: {
+              name: { contains: search, mode: 'insensitive' }
+            }
+          }
+        ]
+      },
       include: {
         user_member: true,
         pt_session_plan: true,

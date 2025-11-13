@@ -1,3 +1,12 @@
+model CheckinPTSession {
+  id           Int       @id @default(autoincrement())
+  user_id      Int
+  ptsession_id Int
+  checkin_time DateTime  @default(now())
+  user         User      @relation(fields: [user_id], references: [id])
+  ptsession    PersonalTrainerSession @relation(fields: [ptsession_id], references: [id])
+  created_at   DateTime  @default(now())
+}
 generator client {
   provider = "prisma-client-js"
 }
@@ -27,6 +36,7 @@ model User {
   memberSessions PersonalTrainerSession[] @relation("MemberSession")
   ptSessions PersonalTrainerSession[] @relation("PTSession")
   ptsessionBookings PTSessionBooking[] @relation("UserMember")
+  checkinPTSessions CheckinPTSession[]
 }
 
 model Membership {
@@ -70,6 +80,7 @@ model PTSessionPlan {
   updated_at          DateTime @default(now())
   created_by          String?
   updated_by          String?
+  is_deleted          Boolean   @default(false)
   sessions            PersonalTrainerSession[]
   ptSessionBookings   PTSessionBooking[]
 }
@@ -88,10 +99,14 @@ model PersonalTrainerSession {
   updated_at        DateTime         @default(now())
   created_by        String?
   updated_by        String?
+  is_deleted        Boolean   @default(false)
+  name              String?
+  qr_code           String?
 
   booking_start     DateTime?
   booking_end       DateTime?
   ptSessionBookings PTSessionBooking[]
+  checkinPTSessions CheckinPTSession[]
 }
 model PTSessionBooking {
   id                         Int      @id @default(autoincrement())
@@ -104,6 +119,7 @@ model PTSessionBooking {
   updated_at                 DateTime @default(now())
   created_by                 String?
   updated_by                 String?
+  is_deleted                 Boolean   @default(false)
 
   user_member                User     @relation("UserMember", fields: [user_member_id], references: [id])
   pt_session_plan            PTSessionPlan @relation(fields: [pt_session_plan_id], references: [id])

@@ -5,6 +5,7 @@ import { authenticateJWT, authorizeAdmin } from '../../../middlewares/auth.js';
 const router = express.Router();
 
 router.get('/', authenticateJWT, personalTrainerSessionController.getAll);
+router.get('/member/:user_member_id', authenticateJWT, personalTrainerSessionController.getByMemberId);
 router.get('/paginated', authenticateJWT, personalTrainerSessionController.getAllPaginated);
 router.get('/:id', authenticateJWT, personalTrainerSessionController.getById);
 router.post('/', authenticateJWT, authorizeAdmin, personalTrainerSessionController.create);

@@ -2,17 +2,55 @@ import prisma from '../../config/database.js';
 
 export const personalTrainerSessionRepository = {
   findAll: async () => {
-    return await prisma.personalTrainerSession.findMany({ orderBy: { created_at: 'desc' } });
+    return await prisma.personalTrainerSession.findMany({
+      include: {
+        pt_session_plan: true,
+        user_member: true,
+        user_pt: true,
+      },
+      where: { is_deleted: false },
+      orderBy: { created_at: 'desc' }
+    });
   },
+
+  findBySearch: async (search) => {
+    return await prisma.personalTrainerSession.findMany({
+      where: {
+        is_deleted: false,
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { user_member: { name: { contains: search, mode: 'insensitive' } } },
+          { pt_session_plan: { name: { contains: search, mode: 'insensitive' } } }
+        ]
+      },
+      include: {
+        user_member: true,
+        pt_session_plan: true,
+        user_pt: true,
+      },
+      orderBy: { created_at: 'desc' }
+    });
+  },
+
   findById: async (id) => {
-    return await prisma.personalTrainerSession.findUnique({ where: { id: Number(id) } });
+    return await prisma.personalTrainerSession.findUnique({
+      where: { id: Number(id) },
+      include: {
+        pt_session_plan: true,
+        user_member: true,
+        user_pt: true,
+      },
+    });
   },
+
   create: async (data) => {
     return await prisma.personalTrainerSession.create({ data });
   },
+
   update: async (id, data) => {
     return await prisma.personalTrainerSession.update({ where: { id: Number(id) }, data });
   },
+
   delete: async (id) => {
     return await prisma.personalTrainerSession.delete({ where: { id: Number(id) } });
   },
@@ -40,6 +78,11 @@ export const personalTrainerSessionRepository = {
     const sessions = await prisma.personalTrainerSession.findMany({
       skip,
       take: limit,
+      include: {
+        pt_session_plan: true,
+        user_member: true,
+        user_pt: true,
+      },
       orderBy: { created_at: 'desc' }
     });
     const total = await prisma.personalTrainerSession.count();
@@ -51,5 +94,12 @@ export const personalTrainerSessionRepository = {
       hasNext: skip + sessions.length < total,
       hasPrev: page > 1
     };
+  },
+
+  findByMemberId: async (user_member_id) => {
+    return await prisma.personalTrainerSession.findMany({
+      where: { user_member_id: Number(user_member_id) },
+      orderBy: { created_at: 'desc' }
+    });
   },
 };
