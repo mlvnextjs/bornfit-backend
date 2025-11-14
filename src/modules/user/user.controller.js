@@ -104,7 +104,7 @@ export const userController = {
     }
 
     // default qr_code untuk admin dan opscan
-    const finalQrCode = (role === "admin" || role === "opscan" || role === "trainner") ? nowWib.toISOString() : qr_code;
+    const finalQrCode = (role === "admin" || role === "opscan" || role === "trainner") ? nowWib.toISOString() : `member_${qr_code}`;
 
     // Buat user baru
     try {

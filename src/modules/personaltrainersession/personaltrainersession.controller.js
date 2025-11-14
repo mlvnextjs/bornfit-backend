@@ -38,7 +38,6 @@ export const personalTrainerSessionController = {
           data.created_by = user?.name || null;
           data.updated_by = user?.name || null;
 
-          // Ambil nama plan, PT, dan member
           let planName = '';
           let ptName = '';
           let memberName = '';
@@ -71,7 +70,7 @@ export const personalTrainerSessionController = {
           const user = req.user;
           const data = { ...req.body, updated_by: user?.name || null };
 
-          // Ambil nama plan, PT, dan member jika id berubah
+          const oldSession = await personalTrainerSessionRepository.findById(req.params.id);
           let planName = '';
           let ptName = '';
           let memberName = '';
@@ -89,9 +88,12 @@ export const personalTrainerSessionController = {
           }
           data.name = `${planName} - ${ptName}`;
 
-          // Generate qr_code: planname_membername_timestamptz
-          const timestamp = new Date().toISOString();
-          data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
+          const planChanged = data.pt_session_plan_id && data.pt_session_plan_id != oldSession.pt_session_plan_id;
+          const memberChanged = data.user_member_id && data.user_member_id != oldSession.user_member_id;
+          if (planChanged || memberChanged) {
+            const timestamp = new Date().toISOString();
+            data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
+          }
 
           const updated = await personalTrainerSessionRepository.update(req.params.id, data);
           res.json(updated);
