@@ -1,3 +1,4 @@
+import nodemailer from 'nodemailer';  
 import { membershipRepository } from "./membership.repository.js";
 
 export const membershipController = {
@@ -122,6 +123,43 @@ export const membershipController = {
     try {
       await membershipRepository.delete(req.params.id);
       res.json({ message: "Deleted successfully" });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  },
+
+  sendRenewEmail: async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const sender = await membershipRepository.findUserById(req.user.id);
+      const senderEmail = sender?.email;
+      const user = await membershipRepository.findUserById(Number(userId));
+      const membership = await membershipRepository.findByUserId(Number(userId));
+      if (!user || user.role !== 'member' || !membership || membership.is_active) {
+        return res.status(400).json({ message: 'Membership belum expired atau bukan member.' });
+      }
+      const transporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+          user: senderEmail,
+          pass: process.env.EMAIL_PASSWORD, 
+        },
+      });
+      await transporter.sendMail({
+        from: senderEmail,
+        to: user.email,
+        subject: 'Membership Renewal',
+        html: `
+          <p>Hello ${user.name},</p>
+          <p>Your membership has expired. Please renew it to continue enjoying our services.</p>
+          <p>If you need any assistance, feel free to contact us at <strong>0812345678</strong>.</p>
+          <br>
+          <p>Best regards,</p>
+          <p><strong>BornFit</strong></p>
+        `,
+      });
+
+      res.json({ message: 'Membership renewal email sent successfully.' });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }

@@ -7,6 +7,7 @@ import loginRoutes from "../modules/auth/auth.route.js"
 import ptSessionPlanRoutes from '../modules/ptsessionplan/ptsessionplan.route.js';
 import personalTrainerSessionRoutes from '../modules/personaltrainersession/personaltrainersession.route.js';
 import ptSessionBookingRoutes from '../modules/ptsessionbooking/ptsessionbooking.route.js';
+import webhookRoutes from './webhook.route.js';
 
 const router = express.Router();
 
@@ -17,9 +18,8 @@ router.use('/checkinptsession', checkinPTSessionRoutes);
 router.use('/login', loginRoutes);
 
 router.use('/ptsessionplans', ptSessionPlanRoutes);
-
-
 router.use('/personaltrainersessions', personalTrainerSessionRoutes);
 router.use('/ptsessionbookings', ptSessionBookingRoutes);
+router.use('/webhook', webhookRoutes);
 
 export default router;

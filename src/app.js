@@ -14,7 +14,7 @@ import path from 'path';
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
 app.use(cors({
-  origin: 'http://localhost:3000', // atau pakai '*' untuk semua origin
+  origin: ['http://localhost:3000', 'http://localhost:3001', 'https://slow-fans-help.loca.lt'], // atau pakai '*' untuk semua origin
   credentials: true, // jika kamu kirim cookie atau Authorization header
 }));
 

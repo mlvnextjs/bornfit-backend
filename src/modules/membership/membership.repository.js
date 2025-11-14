@@ -36,4 +36,7 @@ export const membershipRepository = {
     });
   },
 
+  findUserById: async (userId) => {
+    return await prisma.user.findUnique({ where: { id: Number(userId) } });
+  },
 };
