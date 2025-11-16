@@ -28,6 +28,10 @@ model User {
   ptSessions PersonalTrainerSession[] @relation("PTSession")
   ptsessionBookings PTSessionBooking[] @relation("UserMember")
   checkinPTSessions CheckinPTSession[]
+
+  classes Class[]
+
+  classAttendances ClassAttendance[]
 }
 
 model Membership {
@@ -128,4 +132,57 @@ model PTSessionBooking {
   user_member                User     @relation("UserMember", fields: [user_member_id], references: [id])
   pt_session_plan            PTSessionPlan @relation(fields: [pt_session_plan_id], references: [id])
   personal_trainer_session   PersonalTrainerSession @relation(fields: [personal_trainer_session_id], references: [id])
+}
+
+model EventPlan {
+  id                      Int      @id @default(autoincrement())
+  business_id             Int
+  name                    String
+  access_type             String   // Regular, Premium
+  max_visitor             Int      @default(0)
+  minutes_per_session     Int
+  description             String?
+  unlimited_monthly_session Boolean @default(false)
+  monthly_limit           Int      @default(0)
+  unlimited_daily_session Boolean  @default(false)
+  daily_limit             Int      @default(0)
+  is_active               Boolean  @default(true)
+  created_at              DateTime @default(now())
+  created_by              String?
+  updated_at              DateTime @default(now())
+  updated_by              String?
+  classes                 Class[]
+}
+
+model Class {
+  id                      Int      @id @default(autoincrement())
+  event_plan_id           Int
+  instructor_id           Int
+  class_date              DateTime
+  start_time              DateTime
+  end_time                DateTime?
+  class_type              String   // Membership Only, Free, Both
+  total_manual_checkin    Int      @default(0)
+  notes                   String?
+  created_at              DateTime @default(now())
+  created_by              String?
+  updated_at              DateTime @default(now())
+  updated_by              String?
+  event_plan              EventPlan @relation(fields: [event_plan_id], references: [id])
+  instructor              User      @relation(fields: [instructor_id], references: [id])
+  attendances             ClassAttendance[]
+}
+
+model ClassAttendance {
+  id                      Int      @id @default(autoincrement())
+  class_id                Int
+  member_id               Int
+  checked_in_at           DateTime?
+  status                  String   // Booked, Checked-in, Cancelled
+  created_at              DateTime @default(now())
+  created_by              String?
+  updated_at              DateTime @default(now())
+  updated_by              String?
+  class                   Class    @relation(fields: [class_id], references: [id])
+  member                  User     @relation(fields: [member_id], references: [id])
 }

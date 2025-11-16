@@ -21,12 +21,16 @@ router.post('/whatsapp', (req, res) => {
   console.log('WhatsApp Webhook Event:', req.body);
   // Contoh: Kirim pesan ke nomor WhatsApp jika ada event message
   try {
+    console.log("Processing WhatsApp webhook event...");
     const entry = req.body.entry?.[0];
     const changes = entry?.changes?.[0];
     const value = changes?.value;
     const messages = value?.messages;
-    if (messages && messages.length > 0) {
-      const from = messages[0].from; // nomor pengirim
+    const statuses = value?.statuses;
+    if (statuses && statuses.length > 0) {
+      // Handle incoming message
+      console.log("Sending reply to WhatsApp message...");
+      const from = statuses[0].recipient_id; // nomor pengirim
       // Kirim pesan balasan ke nomor pengirim
       const url = 'https://graph.facebook.com/v24.0/' + process.env.WHATSAPP_PHONE_NUMBER_ID + '/messages';
       const token = process.env.WHATSAPP_ACCESS_TOKEN;
@@ -36,6 +40,7 @@ router.post('/whatsapp', (req, res) => {
         type: 'text',
         text: { body: 'Thank you, your message has been received.' }
       };
+      console.log("Sending WhatsApp message to:", from);
       axios.post(url, data, {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -48,7 +53,7 @@ router.post('/whatsapp', (req, res) => {
       .catch(error => {
         console.error('Failed to send WhatsApp message:', error.response?.data || error.message);
       });
-    }
+    } 
   } catch (err) {
     console.error('Error processing webhook:', err);
   }
