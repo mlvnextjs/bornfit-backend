@@ -1,4 +1,7 @@
 import nodemailer from 'nodemailer';
+import prisma from '../../config/database.js';
+import { classAttendanceRepository } from './classattendance.repository.js';
+
 
 // Kirim email pengingat H-1 kelas
 export const sendClassReminderEmail = async (req, res) => {
@@ -134,7 +137,6 @@ export const cancelBooking = async (req, res) => {
 		res.status(500).json({ message: err.message });
 	}
 };
-import prisma from '../../config/database.js';
 
 // Booking class endpoint sesuai flow bisnis
 export const bookClass = async (req, res) => {
@@ -218,7 +220,6 @@ export const bookClass = async (req, res) => {
 		res.status(500).json({ message: err.message });
 	}
 };
-import { classAttendanceRepository } from './classattendance.repository.js';
 
 export const classAttendanceController = {
 	getAll: async (req, res) => {

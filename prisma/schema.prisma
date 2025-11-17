@@ -136,7 +136,6 @@ model PTSessionBooking {
 
 model EventPlan {
   id                      Int      @id @default(autoincrement())
-  business_id             Int
   name                    String
   access_type             String   // Regular, Premium
   max_visitor             Int      @default(0)

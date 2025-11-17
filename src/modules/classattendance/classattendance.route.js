@@ -1,4 +1,4 @@
-import { sendClassReminderEmail } from './classattendance.controller.js';
+import { getMemberSessionLimit, sendClassReminderEmail } from './classattendance.controller.js';
 import express from 'express';
 import { classAttendanceController } from './classattendance.controller.js';
 import { bookClass, cancelBooking, checkinClass } from './classattendance.controller.js';

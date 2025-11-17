@@ -6,7 +6,12 @@ export const ptsessionBookingRepository = {
       include: {
         user_member: true,
         pt_session_plan: true,
-        personal_trainer_session: true,
+        personal_trainer_session: {
+          include: {
+            user_pt: true,
+            pt_session_plan: true,
+          },
+        },
       },
       orderBy: { booking_time: 'desc' }
     });
@@ -32,7 +37,12 @@ export const ptsessionBookingRepository = {
       include: {
         user_member: true,
         pt_session_plan: true,
-        personal_trainer_session: true,
+        personal_trainer_session: {
+          include: {
+            user_pt: true,
+            pt_session_plan: true,
+          },
+        },
       },
       orderBy: { booking_time: 'desc' }
     });
@@ -44,8 +54,13 @@ export const ptsessionBookingRepository = {
       include: {
         user_member: true,
         pt_session_plan: true,
-        personal_trainer_session: true,
-      },
+        personal_trainer_session: {
+          include: {
+            user_pt: true,
+            pt_session_plan: true,
+          },
+        },
+      }
     });
   },
 
@@ -74,7 +89,12 @@ export const ptsessionBookingRepository = {
       include: {
         user_member: true,
         pt_session_plan: true,
-        personal_trainer_session: true,
+        personal_trainer_session: {
+          include: {
+            user_pt: true,
+            pt_session_plan: true,
+          },
+        },
       },
       orderBy: { booking_time: 'desc' }
     });

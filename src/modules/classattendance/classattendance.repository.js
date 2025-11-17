@@ -4,7 +4,12 @@ export const classAttendanceRepository = {
 	findAll: async () => {
 		return await prisma.classAttendance.findMany({
 			include: {
-				class: true,
+				class: {
+					include: {
+						event_plan: true,
+						instructor: true
+					}
+				},
 				member: true
 			},
 			orderBy: { created_at: 'desc' }
@@ -19,7 +24,12 @@ export const classAttendanceRepository = {
 				]
 			},
 			include: {
-				class: true,
+				class: {
+					include: {
+						event_plan: true,
+						instructor: true
+					}
+				},
 				member: true
 			},
 			orderBy: { created_at: 'desc' }
@@ -30,7 +40,12 @@ export const classAttendanceRepository = {
 		return await prisma.classAttendance.findUnique({
 			where: { id: Number(id) },
 			include: {
-				class: true,
+				class: {
+					include: {
+						event_plan: true,
+						instructor: true
+					}
+				},
 				member: true
 			}
 		});
@@ -54,7 +69,12 @@ export const classAttendanceRepository = {
 			skip,
 			take: limit,
 			include: {
-				class: true,
+				class: {
+					include: {
+						event_plan: true,
+						instructor: true
+					}
+				},
 				member: true
 			},
 			orderBy: { created_at: 'desc' }

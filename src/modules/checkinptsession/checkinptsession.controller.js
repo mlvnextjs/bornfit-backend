@@ -28,7 +28,6 @@ export const checkinPTSessionController = {
 
       // Cek tipe qr_code
       if (qr_code.startsWith('member')) {
-        console.log("Checkin membership flow");
         const user = await prisma.user.findUnique({ where: { qr_code } });
         if (!user) {
           return res.status(404).json({ message: 'Member not found' });

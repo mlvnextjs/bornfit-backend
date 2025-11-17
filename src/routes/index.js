@@ -7,6 +7,11 @@ import loginRoutes from "../modules/auth/auth.route.js"
 import ptSessionPlanRoutes from '../modules/ptsessionplan/ptsessionplan.route.js';
 import personalTrainerSessionRoutes from '../modules/personaltrainersession/personaltrainersession.route.js';
 import ptSessionBookingRoutes from '../modules/ptsessionbooking/ptsessionbooking.route.js';
+import classRoutes from '../modules/class/class.route.js';
+import classAttendanceRoutes from '../modules/classattendance/classattendance.route.js';
+import eventPlanRoutes from '../modules/eventplan/eventplan.route.js';
+import ratingRoutes from '../modules/rating/rating.route.js';
+import reportRoutes from '../modules/report/report.route.js';
 import webhookRoutes from './webhook.route.js';
 
 const router = express.Router();
@@ -20,6 +25,13 @@ router.use('/login', loginRoutes);
 router.use('/ptsessionplans', ptSessionPlanRoutes);
 router.use('/personaltrainersessions', personalTrainerSessionRoutes);
 router.use('/ptsessionbookings', ptSessionBookingRoutes);
+
+router.use('/classes', classRoutes);
+router.use('/classattendances', classAttendanceRoutes);
+router.use('/eventplans', eventPlanRoutes);
+router.use('/ratings', ratingRoutes);
+router.use('/reports', reportRoutes);
+
 router.use('/webhook', webhookRoutes);
 
 export default router;
