@@ -1,42 +1,19 @@
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import prisma from '../../config/database.js';
 
 export const membershipRepository = {
-  getAll: async () => {
-    return await prisma.membership.findMany();
+  findAll: async () => {
+    return await prisma.membership.findMany({ orderBy: { created_at: 'desc' }, include: { user: true, membershipPlan: true, membershipCheckinLogs: true } });
   },
-
-  getById: async (id) => {
-    return await prisma.membership.findUnique({
-      where: { id: parseInt(id) },
-    });
+  findById: async (id) => {
+    return await prisma.membership.findUnique({ where: { id: Number(id) }, include: { user: true, membershipPlan: true, membershipCheckinLogs: true } });
   },
-
   create: async (data) => {
     return await prisma.membership.create({ data });
   },
-
   update: async (id, data) => {
-    return await prisma.membership.update({
-      where: { id: parseInt(id) },
-      data,
-    });
+    return await prisma.membership.update({ where: { id: Number(id) }, data });
   },
-
   delete: async (id) => {
-    return await prisma.membership.delete({
-      where: { id: parseInt(id) },
-    });
-  },
-
-  findByUserId: async (user_id) => {
-    return await prisma.membership.findUnique({
-      where: { user_id },
-    });
-  },
-
-  findUserById: async (userId) => {
-    return await prisma.user.findUnique({ where: { id: Number(userId) } });
-  },
+    return await prisma.membership.delete({ where: { id: Number(id) } });
+  }
 };

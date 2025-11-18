@@ -8,22 +8,31 @@ datasource db {
 }
 
 model User {
-  id          Int          @id @default(autoincrement())
-  name        String
-  email       String       @unique
-  password    String       
-  qr_code     String       @unique // kode unik QR user
-  role        String       @default("member") // 'member' atau 'admin'
-  memberships Membership[] // relasi ke tabel Membership
+  id                      Int   @id(map: "User_pkey") @default(autoincrement())
+  name                    String
+  email                   String   @unique(map: "User_email_key")
+  password                String?
+  phone                   String?
+  role                    String   // enum: member, admin, pt, staff
+  date_of_birth           DateTime?
+  nik_passport            String?
+  emergency_contact_name  String?
+  emergency_contact_phone String?
+  photo                   String?
+  qr_code                 String   @unique @default(uuid()) @db.Uuid
+  latitude                Float?
+  longitude               Float?
+  is_deleted              Boolean   @default(false)
+  created_at              DateTime @default(now())
+  created_by              String?
+  updated_at              DateTime @default(now())
+  updated_by              String?
+
+  memberships Membership[]
+  membershipCheckinLogs MembershipCheckinLog[]
+  referredMemberships Membership[] @relation("ReferralUser")
+
   checkins    Checkin[]    // relasi ke tabel Checkin
-  created_at  DateTime     @default(now())
-  updated_at  DateTime     @default(now())
-  created_by  String?
-  updated_by  String?
-  photo       String?    // path atau url file foto user
-  latitude    Float?
-  longitude   Float?
-  is_deleted  Boolean   @default(false)
   memberSessions PersonalTrainerSession[] @relation("MemberSession")
   ptSessions PersonalTrainerSession[] @relation("PTSession")
   ptsessionBookings PTSessionBooking[] @relation("UserMember")
@@ -34,17 +43,90 @@ model User {
   classAttendances ClassAttendance[]
 }
 
+model MembershipPlan {
+  id                      Int   @id @default(autoincrement())
+  name                    String
+  duration_value          Int
+  duration_unit           String   // enum: day, month, year
+  price                   Float
+  category                String   // enum: gym, class, pt, all
+  loyalty_point           Int
+  description             String?
+  access_type             String   // enum: single_club, all_club, home_club, pool
+  class_access_type       String   // enum: all_classes, single_class, none 
+  max_session             Int?
+  allow_unlimited_session Boolean
+  available_from          DateTime?
+  available_until         DateTime?
+  quota_max_sold          Int?
+  always_available        Boolean
+  level                   Int      // membership level (1 free, 2 low to n high)
+  is_deleted              Boolean   @default(false)
+  created_at              DateTime @default(now())
+  created_by              String?
+  updated_at              DateTime @default(now())
+  updated_by              String?
+
+  memberships Membership[]
+  schedules MembershipPlanSchedule[]
+}
+
+model MembershipPlanSchedule {
+  id                  Int   @id @default(autoincrement())
+  membership_plan_id  Int
+  day_of_week         String   // enum: mon, tue, wed, thu, fri, sat, sun
+  start_time          String   // format: HH:mm
+  end_time            String   // format: HH:mm
+  created_at          DateTime @default(now())
+  created_by          String?
+  updated_at          DateTime @default(now())
+  updated_by          String?
+
+  membershipPlan MembershipPlan @relation(fields: [membership_plan_id], references: [id])
+}
+
 model Membership {
-  id           Int       @id @default(autoincrement())
-  user_id      Int       @unique
-  start_date   DateTime
-  end_date     DateTime
-  is_active    Boolean   @default(false)
-  user         User      @relation(fields: [user_id], references: [id])
-  created_at   DateTime  @default(now())
-  updated_at   DateTime  @default(now())
-  created_by   String?
-  updated_by   String?
+  id                      Int   @id(map: "Membership_pkey") @default(autoincrement())
+  user_id                 Int
+  membership_plan_id      Int  
+  referral_user_id        Int?
+  start_date              DateTime
+  end_date                DateTime
+  sales_type              String   // enum: new, renewal, upgrade
+  additional_fee          Float?
+  discount_amount         Float?
+  discount_percent        Float?
+  extra_duration_days     Int?
+  extra_session           Int?
+  note                    String?
+  final_price             Float
+  status                  String   // active, expired, cancelled, pending
+  is_active               Boolean  @default(true)
+  created_at              DateTime @default(now())
+  created_by              String?
+  updated_at              DateTime @default(now())
+  updated_by              String?
+
+  user User @relation(fields: [user_id], references: [id])
+  membershipPlan MembershipPlan @relation(fields: [membership_plan_id], references: [id])
+  membershipCheckinLogs MembershipCheckinLog[]
+  referralUser User? @relation("ReferralUser", fields: [referral_user_id], references: [id])
+}
+
+model MembershipCheckinLog {
+  id            Int      @id @default(autoincrement())
+  user_id       Int
+  membership_id Int
+  checkin_time  DateTime
+  latitude      Float?
+  longitude     Float?
+  created_at    DateTime @default(now())
+  created_by    String?
+  updated_at    DateTime @default(now())
+  updated_by    String?
+
+  user User @relation(fields: [user_id], references: [id])
+  membership Membership @relation(fields: [membership_id], references: [id])
 }
 
 model Checkin {

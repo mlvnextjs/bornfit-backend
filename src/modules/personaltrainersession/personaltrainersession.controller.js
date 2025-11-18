@@ -46,11 +46,11 @@ export const personalTrainerSessionController = {
             planName = plan?.name || '';
           }
           if (data.user_pt_id) {
-            const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
+            const pt = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
             ptName = pt?.name || '';
           }
           if (data.user_member_id) {
-            const member = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
+            const member = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
             memberName = member?.name || '';
           }
           data.name = `${planName} - ${ptName}`;
@@ -79,11 +79,11 @@ export const personalTrainerSessionController = {
             planName = plan?.name || '';
           }
           if (data.user_pt_id) {
-            const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
+            const pt = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
             ptName = pt?.name || '';
           }
           if (data.user_member_id) {
-            const member = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
+            const member = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
             memberName = member?.name || '';
           }
           data.name = `${planName} - ${ptName}`;
