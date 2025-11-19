@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { userRepository } from './user.repository.js';
 import { membershipRepository } from '../membership/membership.repository.js';
+import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 
 export const userController = {
   getAll: async (req, res) => {
@@ -8,13 +9,11 @@ export const userController = {
       const { search, membership, page = 1, limit = 10 } = req.query;
       let users;
       if (search) {
-        // Implementasi search sederhana, bisa disesuaikan di repository
         users = await userRepository.findBySearch ? await userRepository.findBySearch(search) : await userRepository.findAll();
       } else {
         users = await userRepository.findAll();
       }
       // Ambil data membership untuk setiap user
-      // ...existing code...
       const now = new Date();
       let usersWithMembership = await Promise.all(users.map(async (user) => {
         // Cari membership aktif user
@@ -44,20 +43,20 @@ export const userController = {
       const startIdx = (page - 1) * limit;
       const endIdx = startIdx + parseInt(limit);
       const paginatedUsers = usersWithMembership.slice(startIdx, endIdx);
-      res.json({
+      return success(res, 'Users fetched successfully', {
         page: parseInt(page),
         limit: parseInt(limit),
         total: usersWithMembership.length,
         users: paginatedUsers
       });
     } catch (error) {
-      res.status(500).json({ error: 'Internal server error', detail: error.message });
+      return error(res, 'Internal server error', { detail: error.message }, 500);
     }
   },
   getById: async (req, res) => {
     try {
-      const user = await userRepository.findById(req.params.id);
-      if (!user) return res.status(404).json({ message: 'User not found' });
+      const user = await userRepository.findById(Number(req.params.id));
+      if (!user) return error(res, 'User not found', null, 404);
       // Ambil data membership user
       // ...existing code...
       const now = new Date();
@@ -74,7 +73,7 @@ export const userController = {
         }
         user.membership = membershipData;
       }
-      res.json(user);
+      return success(res, 'User fetched successfully', user);
     } catch (error) {
       res.status(500).json({ error: 'Internal server error', detail: error.message });
     }
@@ -108,35 +107,40 @@ export const userController = {
       // Validasi email dan phone unik
       const existingEmail = await userRepository.findByEmail && data.email ? await userRepository.findByEmail(data.email) : null;
       if (existingEmail) {
-        return res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Email is already registered' });
+        return error(res, 'Email is already registered', null, 409);
       }
       const existingPhone = await userRepository.findByPhone && data.phone ? await userRepository.findByPhone(data.phone) : null;
       if (existingPhone) {
-        return res.status(409).json({ code: 'PHONE_EXISTS', message: 'Phone is already registered' });
+        return error(res, 'Phone is already registered', null, 409);
       }
       const newUser = await userRepository.create(data);
-      res.status(201).json(newUser);
+      return success(res, 'User created successfully', newUser, 201);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
   update: async (req, res) => {
     try {
-      const existing = await userRepository.findById(req.params.id);
+      const id = Number(req.params.id);
+      const existing = await userRepository.findById(id);
       if (!existing) {
-        return res.status(404).json({ message: 'User not found' });
+        return error(res, 'User not found', null, 404);
       }
       // Validasi email dan phone unik
-      if (req.body.email && req.body.email !== existing.email && userRepository.findByEmail) {
-        const userWithEmail = await userRepository.findByEmail(req.body.email);
-        if (userWithEmail && userWithEmail.id !== existing.id) {
-          return res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Email is already registered to another user' });
+      if (req.body.email && userRepository.findByEmail) {
+        if (req.body.email !== existing.email) {
+          const userWithEmail = await userRepository.findByEmail(req.body.email);
+          if (userWithEmail && userWithEmail.id !== existing.id) {
+            return error(res, 'Email is already registered to another user', null, 409);
+          }
         }
       }
-      if (req.body.phone && req.body.phone !== existing.phone && userRepository.findByPhone) {
-        const userWithPhone = await userRepository.findByPhone(req.body.phone);
-        if (userWithPhone && userWithPhone.id !== existing.id) {
-          return res.status(409).json({ code: 'PHONE_EXISTS', message: 'Phone is already registered to another user' });
+      if (req.body.phone && userRepository.findByPhone) {
+        if (req.body.phone !== existing.phone) {
+          const userWithPhone = await userRepository.findByPhone(req.body.phone);
+          if (userWithPhone && userWithPhone.id !== existing.id) {
+            return error(res, 'Phone is already registered to another user', null, 409);
+          }
         }
       }
       let photoPath = existing.photo;
@@ -147,23 +151,23 @@ export const userController = {
       const nowUtc = new Date();
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       const data = { ...req.body, updated_by: req.user?.name || null, photo: photoPath, updated_at: nowWib };
-      const updated = await userRepository.update(req.params.id, data);
-      res.json(updated);
+      const updated = await userRepository.update(id, data);
+      return success(res, 'User updated successfully', updated);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
   delete: async (req, res) => {
     try {
       const existing = await userRepository.findById(req.params.id);
       if (!existing) {
-        return res.status(404).json({ message: 'User not found' });
+        return error(res, 'User not found', null, 404);
       }
       // Soft delete: set is_deleted = true
       await userRepository.update(req.params.id, { is_deleted: true });
-      res.json({ message: 'User deleted (soft delete)' });
+      return success(res, 'User deleted (soft delete)', null);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return error(res, cleanPrismaError(err), null, 500);
     }
   }
 };

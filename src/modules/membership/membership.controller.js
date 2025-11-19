@@ -1,9 +1,8 @@
-
-
-import { updateMembershipStatusCron } from '../cron/updateMembershipStatus.js';
+import { updateMembershipStatusCron } from '../../cron/updateMembershipStatus.js';
 import { membershipRepository } from './membership.repository.js';
 import { userRepository } from '../user/user.repository.js';
 import { membershipPlanRepository } from '../membershipPlan/membershipPlan.repository.js';
+import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 
 export const membershipController = {    
   getAll: async (req, res) => {
@@ -26,28 +25,30 @@ export const membershipController = {
         }
         membership.user = await userRepository.findById(membership.user_id);
         membership.membershipPlan = await membershipPlanRepository.findById(membership.membership_plan_id);
+        if (membership.referral_user_id) {
+          membership.referralUser = await userRepository.findById(membership.referral_user_id);
+        }
         return membership;
       }));
       // Pagination manual
       const startIdx = (page - 1) * limit;
       const endIdx = startIdx + parseInt(limit);
       const paginated = enriched.slice(startIdx, endIdx);
-      res.json({
+      return success(res, 'Memberships fetched successfully', {
         page: parseInt(page),
         limit: parseInt(limit),
         total: enriched.length,
         memberships: paginated
       });
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
   
   getById: async (req, res) => {
     try {
       const membership = await membershipRepository.findById(req.params.id);
-      if (!membership) return res.status(404).json({ message: 'Membership not found' });
-      // ...existing code...
+      if (!membership) return error(res, 'Membership not found', null, 404);
       // Update status otomatis
       const now = new Date();
       if (membership.end_date && new Date(membership.end_date) < now) {
@@ -62,7 +63,7 @@ export const membershipController = {
       }
       membership.user = await userRepository.findById(membership.user_id);
       membership.membershipPlan = await membershipPlanRepository.findById(membership.membership_plan_id);
-      res.json(membership);
+      return success(res, 'Membership fetched successfully', membership);
     } catch (err) {
       res.status(500).json({ message: err.message });
     }
@@ -83,13 +84,13 @@ export const membershipController = {
       // Cek membership aktif user
       const activeMemberships = await membershipRepository.findAll({
         where: {
-          user_id: data.user_id,
+          user_id: Number(data.user_id),
           status: 'active',
           is_active: true
-        }
+        },
       });
       if (activeMemberships && activeMemberships.length > 0) {
-        return res.status(400).json({ message: 'User sudah memiliki membership aktif, silakan perpanjang melalui update.' });
+        return error(res, 'User sudah memiliki membership aktif, silakan perpanjang melalui update.', null, 400);
       }
       // Jika tidak ada membership aktif, buat membership baru
       // Hitung end_date otomatis
@@ -137,7 +138,7 @@ export const membershipController = {
         // Pastikan referral_user_id valid dan merupakan sales, trainer, atau staff
         const referralUser = await userRepository.findById(data.referral_user_id);
         if (!referralUser || !['sales', 'trainer', 'staff'].includes(referralUser.role)) {
-          return res.status(400).json({ message: 'Referral hanya boleh sales, trainer, atau staff.' });
+          return error(res, 'Referral hanya boleh sales, trainer, atau staff.', null, 400);
         }
       }
       const newMembership = await membershipRepository.create(data);
@@ -147,9 +148,9 @@ export const membershipController = {
       if (newMembership.referral_user_id) {
         newMembership.referralUser = await userRepository.findById(newMembership.referral_user_id);
       }
-      res.status(201).json(newMembership);
+      return success(res, 'Membership created successfully', newMembership, 201);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
 
@@ -159,40 +160,71 @@ export const membershipController = {
       const nowUtc = new Date();
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       const data = { ...req.body, updated_by: req.user?.name || null, updated_at: nowWib };
-      // Logic perpanjangan membership
+      // Logic perpanjangan, upgrade, dan downgrade membership
       const plan = await membershipPlanRepository.findById(data.membership_plan_id);
-      // Ambil data membership lama
       const currentMembership = await membershipRepository.findById(req.params.id);
-      // Logic upgrade/downgrade
       if (plan && currentMembership) {
         // Upgrade: hanya bisa ke level di atasnya
         if (req.body.upgrade_membership) {
           if (plan.level <= currentMembership.membershipPlan.level) {
-            return res.status(400).json({ message: 'Upgrade hanya bisa ke level di atas membership saat ini.' });
+            return error(res, 'Upgrade hanya bisa ke level di atas membership saat ini.', null, 400);
           }
           if (plan.level - currentMembership.membershipPlan.level !== 1) {
-            return res.status(400).json({ message: 'Upgrade hanya bisa ke level tepat di atasnya.' });
+            return error(res, 'Upgrade hanya bisa ke level tepat di atasnya.', null, 400);
           }
         }
-        // Downgrade: hanya bisa jika end_date sudah lewat
-        if (plan.level < currentMembership.membershipPlan.level && new Date(currentMembership.end_date) > new Date()) {
-          return res.status(400).json({ message: 'Downgrade hanya bisa dilakukan jika membership sudah expired.' });
+        // Downgrade: hanya bisa jika end_date membership lama <= start_date membership baru
+        if (
+          plan.level < currentMembership.membershipPlan.level &&
+          new Date(currentMembership.end_date) > new Date(data.start_date)
+        ) {
+          return error(res, 'Downgrade hanya bisa dilakukan jika membership lama sudah expired.', null, 400);
         }
-      }
-      // Logic perpanjangan membership
-      if (req.body.extend_membership) {
-        let endDate = new Date(data.end_date);
-        if (plan.duration_unit === 'day') {
-          endDate.setDate(endDate.getDate() + plan.duration_value);
-        } else if (plan.duration_unit === 'month') {
-          endDate.setMonth(endDate.getMonth() + plan.duration_value);
-        } else if (plan.duration_unit === 'year') {
-          endDate.setFullYear(endDate.getFullYear() + plan.duration_value);
+
+        // Otomatis perpanjangan membership:
+        // Jika membership masih aktif dan plan sama
+        const now = new Date();
+        if (
+          currentMembership.status === 'active' &&
+          new Date(currentMembership.end_date) > now &&
+          plan.id === currentMembership.membership_plan_id
+        ) {
+          const startDateBaru = new Date(data.start_date);
+          const endDateLama = new Date(currentMembership.end_date);
+          let endDate;
+          // Jika start_date baru > end_date lama, maka end_date dihitung dari start_date baru, status pending
+          if (startDateBaru > endDateLama) {
+            endDate = new Date(startDateBaru);
+            if (plan.duration_unit === 'day') {
+              endDate.setDate(endDate.getDate() + plan.duration_value);
+            } else if (plan.duration_unit === 'month') {
+              endDate.setMonth(endDate.getMonth() + plan.duration_value);
+            } else if (plan.duration_unit === 'year') {
+              endDate.setFullYear(endDate.getFullYear() + plan.duration_value);
+            }
+            if (data.extra_duration_days) {
+              endDate.setDate(endDate.getDate() + Number(data.extra_duration_days));
+            }
+            data.end_date = endDate;
+            data.status = 'pending';
+            data.is_active = false;
+          } else {
+            // Jika start_date baru <= end_date lama, maka end_date ditambah dari end_date lama, status active
+            endDate = new Date(endDateLama);
+            if (plan.duration_unit === 'day') {
+              endDate.setDate(endDate.getDate() + plan.duration_value);
+            } else if (plan.duration_unit === 'month') {
+              endDate.setMonth(endDate.getMonth() + plan.duration_value);
+            } else if (plan.duration_unit === 'year') {
+              endDate.setFullYear(endDate.getFullYear() + plan.duration_value);
+            }
+            if (data.extra_duration_days) {
+              endDate.setDate(endDate.getDate() + Number(data.extra_duration_days));
+            }
+            data.end_date = endDate;
+            // status dan is_active akan di-set di bawah
+          }
         }
-        if (data.extra_duration_days) {
-          endDate.setDate(endDate.getDate() + Number(data.extra_duration_days));
-        }
-        data.end_date = endDate;
       }
       // Set status dan is_active sesuai tanggal
       const now = new Date();
@@ -210,27 +242,27 @@ export const membershipController = {
       // enrich response
       updated.user = await userRepository.findById(updated.user_id);
       updated.membershipPlan = plan;
-      res.json(updated);
+      return success(res, 'Membership updated successfully', updated);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
 
   delete: async (req, res) => {
     try {
       await membershipRepository.delete(req.params.id);
-      res.json({ message: 'Membership deleted' });
+      return success(res, 'Membership deleted', null);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
   
   updateStatusCron: async (req, res) => {
       try {
         const result = await updateMembershipStatusCron();
-        res.json({ message: 'Membership status updated', ...result });
+        return success(res, 'Membership status updated', result);
       } catch (err) {
-        res.status(500).json({ message: err.message });
+        return error(res, cleanPrismaError(err), null, 500);
       }
     },
 
@@ -255,9 +287,155 @@ export const membershipController = {
         // Jika tidak ada membership aktif, bisa pilih semua plan kecuali downgrade dari expired
         availablePlans = plans;
       }
-      res.json(availablePlans);
+      return success(res, 'Available plans fetched successfully', availablePlans);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return error(res, cleanPrismaError(err), null, 500);
+    }
+  },
+
+  renewMembership: async (req, res) => {
+    try {
+      const data = req.body;
+      data.created_by = req.user?.name || null;
+      data.updated_by = req.user?.name || null;
+      // Audit columns WIB
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+      data.created_at = nowWib;
+      data.updated_at = nowWib;
+      // Ambil plan untuk perhitungan otomatis
+      const plan = await membershipPlanRepository.findById(data.membership_plan_id);
+      // Ambil membership sebelumnya jika ada
+      let previousMembership = null;
+      if (data.previous_membership_id) {
+        previousMembership = await membershipRepository.findById(data.previous_membership_id);
+      }
+      // Logic khusus perpanjangan: jika previousMembership masih aktif, start_date otomatis diisi end_date previousMembership
+      if (plan) {
+        let startDate;
+        // Cek apakah upgrade (plan level > previousMembership)
+        const isUpgrade = previousMembership && plan.level > previousMembership.membershipPlan.level;
+        if (isUpgrade && data.start_date) {
+          // Upgrade: start_date dari input admin
+          startDate = new Date(data.start_date);
+        } else if (previousMembership && previousMembership.status === 'active' && new Date(previousMembership.end_date) >= new Date()) {
+          // Perpanjangan: start_date = end_date membership lama
+          startDate = new Date(previousMembership.end_date);
+        } else if (data.start_date) {
+          // Untuk downgrade/rejoin, gunakan start_date dari input
+          startDate = new Date(data.start_date);
+        } else {
+          // Default ke hari ini jika tidak ada start_date
+          startDate = new Date();
+        }
+        let endDate = new Date(startDate);
+        if (plan.duration_unit === 'day') {
+          endDate.setDate(endDate.getDate() + plan.duration_value);
+        } else if (plan.duration_unit === 'month') {
+          endDate.setMonth(endDate.getMonth() + plan.duration_value);
+        } else if (plan.duration_unit === 'year') {
+          endDate.setFullYear(endDate.getFullYear() + plan.duration_value);
+        }
+        if (data.extra_duration_days) {
+          endDate.setDate(endDate.getDate() + Number(data.extra_duration_days));
+        }
+        data.start_date = startDate;
+        data.end_date = endDate;
+      }
+      // Hitung final_price otomatis
+      let finalPrice = plan ? plan.price : 0;
+      if (data.additional_fee) finalPrice += Number(data.additional_fee);
+      if (data.discount_value) {
+        if (data.discount_type === 'percent') {
+          finalPrice -= (finalPrice * Number(data.discount_value) / 100);
+        } else {
+          finalPrice -= Number(data.discount_value);
+        }
+      }
+      data.final_price = finalPrice;
+      // Set status dan is_active sesuai tanggal
+      const now = new Date();
+      if (data.end_date && new Date(data.end_date) < now) {
+        data.status = 'expired';
+        data.is_active = false;
+      } else if (data.start_date && new Date(data.start_date) > now) {
+        data.status = 'pending';
+        data.is_active = false;
+      } else {
+        data.status = 'active';
+        data.is_active = true;
+      }
+      // Implementasi referral: simpan referral_user_id jika ada
+      if (data.referral_user_id) {
+        const referralUser = await userRepository.findById(data.referral_user_id);
+        if (!referralUser || !['sales', 'trainer', 'staff'].includes(referralUser.role)) {
+          return error(res, 'Referral hanya boleh sales, trainer, atau staff.', null, 400);
+        }
+      }
+      // Simpan previous_membership_id jika ada
+      if (previousMembership) {
+        data.previous_membership_id = previousMembership.id;
+      }
+      const newMembership = await membershipRepository.create(data);
+      // enrich response
+      newMembership.user = await userRepository.findById(newMembership.user_id);
+      newMembership.membershipPlan = plan;
+      if (newMembership.referral_user_id) {
+        newMembership.referralUser = await userRepository.findById(newMembership.referral_user_id);
+      }
+      return success(res, 'Membership renewed/created successfully', newMembership, 201);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
+  },
+
+  // Endpoint untuk mendapatkan periode membership gabungan (active + pending)
+  getMembershipPeriod: async (req, res) => {
+    try {
+      const userId = Number(req.params.userId);
+      // Ambil semua membership user yang status active/pending, urutkan berdasarkan start_date
+      const memberships = await membershipRepository.findAll({
+        where: {
+          user_id: userId,
+          status: { in: ['active', 'pending'] }
+        },
+        orderBy: { start_date: 'asc' }
+      });
+      if (!memberships || memberships.length === 0) {
+        return success(res, 'No active/pending membership found', null);
+      }
+      // Gabungkan periode berurutan tanpa jeda
+      let periods = [];
+      let current = null;
+      memberships.forEach(m => {
+        if (!current) {
+          current = { start_date: m.start_date, end_date: m.end_date };
+        } else {
+          // Jika start_date berikutnya <= end_date sekarang, extend end_date
+          if (new Date(m.start_date) <= new Date(current.end_date)) {
+            if (new Date(m.end_date) > new Date(current.end_date)) {
+              current.end_date = m.end_date;
+            }
+          } else {
+            // Ada jeda, simpan period sebelumnya, mulai period baru
+            periods.push({ ...current });
+            current = { start_date: m.start_date, end_date: m.end_date };
+          }
+        }
+      });
+      if (current) periods.push({ ...current });
+      // Ambil detail periodenya
+      const details = memberships.map(m => ({
+        start_date: m.start_date,
+        end_date: m.end_date,
+        status: m.status
+      }));
+      return success(res, 'Membership period fetched', {
+        periods,
+        details
+      });
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
 };

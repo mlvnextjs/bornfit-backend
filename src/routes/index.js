@@ -23,7 +23,7 @@ const router = express.Router();
 
 router.use('/users_v1', userV1Routes);
 router.use('/users', userRoutes);
-router.use('/memberships', membershipV1Routes);
+router.use('/memberships_v1', membershipV1Routes);
 router.use('/checkins', checkinRoutes);
 router.use('/checkinptsession', checkinPTSessionRoutes);
 router.use('/login', loginRoutes);

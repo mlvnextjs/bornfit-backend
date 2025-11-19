@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'url';
 import prisma from '../config/database.js';
 
 export async function updateMembershipStatusCron() {
@@ -24,9 +25,10 @@ export async function updateMembershipStatusCron() {
 }
 
 // Untuk manual testing
-if (require.main === module) {
-  updateMembershipStatusCron().then(res => {
-    console.log('Membership status updated:', res);
-    process.exit(0);
-  });
-}
+// const __filename = fileURLToPath(import.meta.url);
+// if (process.argv[1] === __filename) {
+//   updateMembershipStatusCron().then(res => {
+//     console.log('Membership status updated:', res);
+//     process.exit(0);
+//   });
+// }

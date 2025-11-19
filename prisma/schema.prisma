@@ -102,6 +102,7 @@ model Membership {
   final_price             Float
   status                  String   // active, expired, cancelled, pending
   is_active               Boolean  @default(true)
+  previous_membership_id Int?
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
