@@ -1,9 +1,7 @@
 import express from 'express';
 import userRoutes from '../modules/user/user.route.js';
-import userV1Routes from '../modules/user_v1/user.route.js';
 import membershipPlanRoutes from '../modules/membershipPlan/membershipPlan.route.js';
 import membershipPlanScheduleRoutes from '../modules/membershipPlanSchedule/membershipPlanSchedule.route.js';
-import membershipV1Routes from '../modules/membership_v1/membership.route.js';
 import membershipRoutes from '../modules/membership/membership.route.js';
 import membershipCheckinLogRoutes from '../modules/membershipCheckinLog/membershipCheckinLog.route.js';
 import checkinRoutes from '../modules/checkin/checkin.route.js';
@@ -19,11 +17,21 @@ import ratingRoutes from '../modules/rating/rating.route.js';
 import reportRoutes from '../modules/report/report.route.js';
 import webhookRoutes from './webhook.route.js';
 
+import userV1Routes from '../modules/v1/user_v1/user.route.js';
+import membershipV1Routes from '../modules/v1/membership_v1/membership.route.js';
+import ptSessionPlanV1Routes from '../modules/v1/ptsessionplan_v1/ptsessionplan.route.js';
+import personalTrainerSessionV1Routes from '../modules/v1/personaltrainersession_v1/personaltrainersession.route.js';
+import ptSessionBookingV1Routes from '../modules/v1/ptsessionbooking_v1/ptsessionbooking.route.js';
+
 const router = express.Router();
 
 router.use('/users_v1', userV1Routes);
-router.use('/users', userRoutes);
 router.use('/memberships_v1', membershipV1Routes);
+router.use('/ptsessionplans_v1', ptSessionPlanV1Routes);
+router.use('/personaltrainersessions_v1', personalTrainerSessionV1Routes);
+router.use('/ptsessionbookings_v1', ptSessionBookingV1Routes);
+
+router.use('/users', userRoutes);
 router.use('/checkins', checkinRoutes);
 router.use('/checkinptsession', checkinPTSessionRoutes);
 router.use('/login', loginRoutes);

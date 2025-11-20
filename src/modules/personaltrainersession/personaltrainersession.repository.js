@@ -32,6 +32,38 @@ export const personalTrainerSessionRepository = {
     });
   },
 
+  findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
+    const skip = (page - 1) * limit;
+    const where = {
+      is_deleted: false,
+      OR: [
+        { name: { contains: search, mode: 'insensitive' } },
+        { user_member: { name: { contains: search, mode: 'insensitive' } } },
+        { pt_session_plan: { name: { contains: search, mode: 'insensitive' } } }
+      ]
+    };
+    const sessions = await prisma.personalTrainerSession.findMany({
+      where,
+      skip,
+      take: limit,
+      include: {
+        pt_session_plan: true,
+        user_member: true,
+        user_pt: true,
+      },
+      orderBy: { created_at: 'desc' }
+    });
+    const total = await prisma.personalTrainerSession.count({ where });
+    return {
+      sessions,
+      total,
+      page,
+      limit,
+      hasNext: skip + sessions.length < total,
+      hasPrev: page > 1
+    };
+  },
+
   findById: async (id) => {
     return await prisma.personalTrainerSession.findUnique({
       where: { id: Number(id) },

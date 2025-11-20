@@ -1,36 +1,43 @@
 import { ptsessionBookingRepository } from './ptsessionbooking.repository.js';
+import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import prisma from '../../config/database.js';
 
 export const ptsessionBookingController = {
   getAll: async (req, res) => {
       try {
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
         const search = req.query.search;
-        let bookings;
+        let result;
         if (search) {
-          bookings = await ptsessionBookingRepository.findBySearch(search);
+          result = await ptsessionBookingRepository.findBySearchPaginated(search, { page, limit });
         } else {
-          bookings = await ptsessionBookingRepository.findAll();
+          result = await ptsessionBookingRepository.findAllPaginated({ page, limit });
         }
-        res.json(bookings);
-      } catch (error) {
-        res.status(500).json({ message: error.message });
+        return success(res, 'PT session bookings paginated fetched', result);
+      } catch (err) {
+        return error(res, cleanPrismaError(err), null, 500);
       }
   },
 
   getAllPaginated: async (req, res) => {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-    const result = await ptsessionBookingRepository.findAllPaginated({ page, limit });
-    res.json(result);
+    try {
+      const page = parseInt(req.query.page) || 1;
+      const limit = parseInt(req.query.limit) || 10;
+      const result = await ptsessionBookingRepository.findAllPaginated({ page, limit });
+      return success(res, 'PT session bookings paginated fetched', result);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
   },
 
   getById: async (req, res) => {
     try {
       const booking = await ptsessionBookingRepository.findById(req.params.id);
-      if (!booking) return res.status(404).json({ message: 'Booking not found' });
-      res.json(booking);
-    } catch (error) {
-      res.status(500).json({ message: error.message });
+      if (!booking) return error(res, 'Booking not found', null, 404);
+      return success(res, 'PT session booking fetched', booking);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
 
@@ -42,33 +49,35 @@ export const ptsessionBookingController = {
         where: { user_member_id }
       });
       if (!memberSession) {
-        return res.status(400).json({ message: 'User has not created any PersonalTrainerSession, cannot book.' });
+        return error(res, 'User has not created any PersonalTrainerSession, cannot book.', null, 400);
       }
       // Ambil PersonalTrainerSession
       const ptSession = await prisma.personalTrainerSession.findUnique({ where: { id: personal_trainer_session_id } });
-      if (!ptSession) return res.status(400).json({ message: 'PersonalTrainerSession not found' });
+      if (!ptSession) return error(res, 'PersonalTrainerSession not found', null, 400);
       const pt_session_plan_id = ptSession.pt_session_plan_id;
       // Cek plan booking harus sama dengan plan di PTSession
       // Hitung jumlah booking aktif user pada plan ini
       const plan = await prisma.pTSessionPlan.findUnique({ where: { id: pt_session_plan_id } });
-      if (!plan) return res.status(400).json({ message: 'PT Session Plan not found' });
+      if (!plan) return error(res, 'PT Session Plan not found', null, 400);
 
-      // Validasi expired: join_date + duration
-      const joinDate = new Date(ptSession.join_date);
-      const expiredDate = new Date(joinDate.getTime() + plan.duration * 24 * 60 * 60 * 1000);
-      const now = new Date();
-      if (now > expiredDate) {
-        return res.status(400).json({ message: 'Session expired, cannot book.' });
+      // Validasi booking hanya bisa dilakukan saat session aktif
+      const startDate = new Date(ptSession.start_date);
+      const endDate = new Date(ptSession.end_date);
+      const bookingStart = new Date(booking_time);
+      if (bookingStart < startDate) {
+        return error(res, 'Session not yet active, cannot book before start_date.', null, 400);
+      }
+      if (bookingStart > endDate) {
+        return error(res, 'Session expired, cannot book.', null, 400);
       }
 
       // Validasi bentrok waktu booking
       const minutes = plan.minutes_per_session;
-      const bookingStart = new Date(booking_time);
       const bookingEnd = new Date(bookingStart.getTime() + minutes * 60 * 1000 + 1000); // +1 detik
       const overlapBooking = await prisma.pTSessionBooking.findFirst({
         where: {
           user_member_id,
-          pt_session_plan_id,
+          personal_trainer_session_id,
           status: 'booked',
           OR: [
             {
@@ -87,17 +96,17 @@ export const ptsessionBookingController = {
         }
       });
       if (overlapBooking) {
-        return res.status(409).json({ message: 'Booking time overlaps with another session for this plan.' });
+        return error(res, 'Booking time overlaps with another session for this plan.', null, 409);
       }
       const activeBookings = await prisma.pTSessionBooking.count({
         where: {
           user_member_id,
-          pt_session_plan_id,
+          personal_trainer_session_id,
           status: 'booked',
         },
       });
       if (activeBookings >= plan.max_session) {
-        return res.status(400).json({ message: 'Session quota for this plan is exhausted' });
+        return error(res, 'Session quota for this plan is exhausted', null, 400);
       }
       // Cek bentrok waktu booking
       const conflict = await prisma.pTSessionBooking.findFirst({
@@ -110,7 +119,7 @@ export const ptsessionBookingController = {
         },
       });
       if (conflict) {
-        return res.status(409).json({ message: 'There is already an active booking for this time, plan, and trainer' });
+        return error(res, 'There is already an active booking for this time, plan, and trainer', null, 409);
       }
       // Buat booking
       const booking = await ptsessionBookingRepository.create({
@@ -120,99 +129,101 @@ export const ptsessionBookingController = {
         booking_time,
         status,
       });
-      res.status(201).json(booking);
-    } catch (error) {
-      res.status(500).json({ message: error.message });
+      return success(res, 'PT session booking created successfully', booking, 201);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
 
   update: async (req, res) => {
     try {
-        const { personal_trainer_session_id, booking_time, status, user_member_id } = req.body;
-        // Ambil PersonalTrainerSession terbaru
-        const ptSession = await prisma.personalTrainerSession.findUnique({ where: { id: personal_trainer_session_id } });
-        if (!ptSession) return res.status(400).json({ message: 'PersonalTrainerSession not found' });
-        const pt_session_plan_id = ptSession.pt_session_plan_id;
-        // Ambil plan terbaru
-        const plan = await prisma.pTSessionPlan.findUnique({ where: { id: pt_session_plan_id } });
-        if (!plan) return res.status(400).json({ message: 'PT Session Plan not found' });
+      const { personal_trainer_session_id, booking_time, status, user_member_id } = req.body;
+      // Ambil PersonalTrainerSession terbaru
+      const ptSession = await prisma.personalTrainerSession.findUnique({ where: { id: personal_trainer_session_id } });
+      if (!ptSession) return error(res, 'PersonalTrainerSession not found', null, 400);
+      const pt_session_plan_id = ptSession.pt_session_plan_id;
+      // Ambil plan terbaru
+      const plan = await prisma.pTSessionPlan.findUnique({ where: { id: pt_session_plan_id } });
+      if (!plan) return error(res, 'PT Session Plan not found', null, 400);
 
-        // Validasi expired: join_date + duration
-        const joinDate = new Date(ptSession.join_date);
-        const expiredDate = new Date(joinDate.getTime() + plan.duration * 24 * 60 * 60 * 1000);
-        const now = new Date();
-        if (now > expiredDate) {
-          return res.status(400).json({ message: 'Session expired, cannot book.' });
-        }
+      // Validasi booking hanya bisa dilakukan saat session aktif
+      const startDate = new Date(ptSession.start_date);
+      const endDate = new Date(ptSession.end_date);
+      const bookingStart = new Date(booking_time);
+      if (bookingStart < startDate) {
+        return error(res, 'Session not yet active, cannot book before start_date.', null, 400);
+      }
+      if (bookingStart > endDate) {
+        return error(res, 'Session expired, cannot book.', null, 400);
+      }
 
-        // Validasi bentrok waktu booking
-        const minutes = plan.minutes_per_session;
-        const bookingStart = new Date(booking_time);
-        const bookingEnd = new Date(bookingStart.getTime() + minutes * 60 * 1000 + 1000); // +1 detik
-        const overlapBooking = await prisma.pTSessionBooking.findFirst({
-          where: {
-            user_member_id,
-            pt_session_plan_id,
-            status: 'booked',
-            OR: [
-              {
-                booking_time: {
-                  gte: bookingStart,
-                  lt: bookingEnd
-                }
-              },
-              {
-                booking_time: {
-                  lte: bookingStart,
-                  gt: new Date(bookingStart.getTime() - minutes * 60 * 1000 - 1000)
-                }
+      // Validasi bentrok waktu booking
+      const minutes = plan.minutes_per_session;
+      const bookingEnd = new Date(bookingStart.getTime() + minutes * 60 * 1000 + 1000); // +1 detik
+      const overlapBooking = await prisma.pTSessionBooking.findFirst({
+        where: {
+          user_member_id,
+          personal_trainer_session_id,
+          status: 'booked',
+          OR: [
+            {
+              booking_time: {
+                gte: bookingStart,
+                lt: bookingEnd
               }
-            ]
-          }
-        });
-        if (overlapBooking) {
-          return res.status(409).json({ message: 'Booking time overlaps with another session for this plan.' });
+            },
+            {
+              booking_time: {
+                lte: bookingStart,
+                gt: new Date(bookingStart.getTime() - minutes * 60 * 1000 - 1000)
+              }
+            }
+          ]
         }
-        const activeBookings = await prisma.pTSessionBooking.count({
-          where: {
-            user_member_id,
-            pt_session_plan_id,
-            status: 'booked',
-          },
-        });
-        if (activeBookings >= plan.max_session) {
-          return res.status(400).json({ message: 'Session quota for this plan is exhausted' });
-        }
-        // Cek bentrok waktu booking
-        const conflict = await prisma.pTSessionBooking.findFirst({
-          where: {
-            user_member_id,
-            pt_session_plan_id,
-            personal_trainer_session_id,
-            booking_time,
-            status: 'booked',
-          },
-        });
-        if (conflict) {
-          return res.status(409).json({ message: 'There is already an active booking for this time, plan, and trainer' });
-        }
-        // Update booking dengan plan id terbaru
-        const updated = await ptsessionBookingRepository.update(req.params.id, {
-          ...req.body,
+      });
+      if (overlapBooking) {
+        return error(res, 'Booking time overlaps with another session for this plan.', null, 409);
+      }
+      const activeBookings = await prisma.pTSessionBooking.count({
+        where: {
+          user_member_id,
+          personal_trainer_session_id,
+          status: 'booked',
+        },
+      });
+      if (activeBookings >= plan.max_session) {
+        return error(res, 'Session quota for this plan is exhausted', null, 400);
+      }
+      // Cek bentrok waktu booking
+      const conflict = await prisma.pTSessionBooking.findFirst({
+        where: {
+          user_member_id,
           pt_session_plan_id,
-        });
-        res.json(updated);
-    } catch (error) {
-      res.status(500).json({ message: error.message });
+          personal_trainer_session_id,
+          booking_time,
+          status: 'booked',
+        },
+      });
+      if (conflict) {
+        return error(res, 'There is already an active booking for this time, plan, and trainer', null, 409);
+      }
+      // Update booking dengan plan id terbaru
+      const updated = await ptsessionBookingRepository.update(req.params.id, {
+        ...req.body,
+        pt_session_plan_id,
+      });
+      return success(res, 'PT session booking updated successfully', updated);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
 
   delete: async (req, res) => {
     try {
       await ptsessionBookingRepository.delete(req.params.id);
-      res.json({ message: 'Booking deleted successfully' });
-    } catch (error) {
-      res.status(500).json({ message: error.message });
+      return success(res, 'PT session booking deleted', null);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
 };

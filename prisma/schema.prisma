@@ -90,8 +90,8 @@ model Membership {
   user_id                 Int
   membership_plan_id      Int  
   referral_user_id        Int?
-  start_date              DateTime
-  end_date                DateTime
+  start_date              DateTime @default(now())
+  end_date                DateTime @default(dbgenerated("(now() + interval '1 day')"))
   sales_type              String   // enum: new, renewal, upgrade
   additional_fee          Float?
   discount_amount         Float?
@@ -162,7 +162,9 @@ enum PTSessionStatus {
 model PTSessionPlan {
   id                  Int      @id @default(autoincrement())
   name                String
-  duration            Int      // dalam hari
+  duration            Int?      // dalam hari  // delete
+  duration_value      Int
+  duration_unit       String   // enum: day, month, year
   max_session         Int
   price               Float
   minutes_per_session Int      @default(60)
@@ -181,7 +183,9 @@ model PersonalTrainerSession {
   pt_session_plan_id Int
   user_member_id    Int
   user_pt_id        Int
-  join_date         DateTime         @default(now())
+  join_date         DateTime         @default(now()) // delete
+  start_date        DateTime         @default(now())
+  end_date          DateTime         @default(dbgenerated("(now() + interval '1 day')"))
   status            PTSessionStatus  @default(aktif)
   pt_session_plan   PTSessionPlan    @relation(fields: [pt_session_plan_id], references: [id])
   user_member       User             @relation("MemberSession", fields: [user_member_id], references: [id])
@@ -192,10 +196,10 @@ model PersonalTrainerSession {
   updated_by        String?
   is_deleted        Boolean   @default(false)
   name              String?
-  qr_code           String?
+  qr_code           String? // delete
 
-  booking_start     DateTime?
-  booking_end       DateTime?
+  booking_start     DateTime? // delete
+  booking_end       DateTime? // delete
   ptSessionBookings PTSessionBooking[]
   checkinPTSessions CheckinPTSession[]
 }

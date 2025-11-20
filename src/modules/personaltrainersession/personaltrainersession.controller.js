@@ -1,68 +1,102 @@
 import { personalTrainerSessionRepository } from './personaltrainersession.repository.js';
+import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 
 export const personalTrainerSessionController = {
   getAll: async (req, res) => {
-      const search = req.query.search;
-      let sessions;
-      if (search) {
-        sessions = await personalTrainerSessionRepository.findBySearch(search);
-      } else {
-        sessions = await personalTrainerSessionRepository.findAll();
+      try {
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+        const search = req.query.search;
+        let result;
+        if (search) {
+          result = await personalTrainerSessionRepository.findBySearchPaginated(search, { page, limit });
+        } else {
+          result = await personalTrainerSessionRepository.findAllPaginated({ page, limit });
+        }
+        return success(res, 'PT sessions paginated fetched', result);
+      } catch (err) {
+        return error(res, cleanPrismaError(err), null, 500);
       }
-      res.json(sessions);
   },
   getAllPaginated: async (req, res) => {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-    const result = await personalTrainerSessionRepository.findAllPaginated({ page, limit });
-    res.json(result);
+    try {
+      const page = parseInt(req.query.page) || 1;
+      const limit = parseInt(req.query.limit) || 10;
+      const result = await personalTrainerSessionRepository.findAllPaginated({ page, limit });
+      return success(res, 'PT sessions paginated fetched', result);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
   },
   getById: async (req, res) => {
-    const session = await personalTrainerSessionRepository.findById(req.params.id);
-    if (!session) return res.status(404).json({ message: 'Session not found' });
-    res.json(session);
+    try {
+      const session = await personalTrainerSessionRepository.findById(req.params.id);
+      if (!session) return error(res, 'Session not found', null, 404);
+      return success(res, 'PT session fetched', session);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
   },
   getByMemberId: async (req, res) => {
     try {
       const { user_member_id } = req.params;
       const sessions = await personalTrainerSessionRepository.findByMemberId(user_member_id);
-      res.json(sessions);
+      return success(res, 'PT sessions by member fetched', sessions);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
   create: async (req, res) => {
     try {
-          const data = req.body;
-          const user = req.user;
-          data.created_by = user?.name || null;
-          data.updated_by = user?.name || null;
+      const data = req.body;
+      const user = req.user;
+      data.created_by = user?.name || null;
+      data.updated_by = user?.name || null;
 
-          let planName = '';
-          let ptName = '';
-          let memberName = '';
-          if (data.pt_session_plan_id) {
-            const plan = await import('../ptsessionplan/ptsessionplan.repository.js').then(mod => mod.ptSessionPlanRepository.findById(data.pt_session_plan_id));
-            planName = plan?.name || '';
-          }
-          if (data.user_pt_id) {
-            const pt = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
-            ptName = pt?.name || '';
-          }
-          if (data.user_member_id) {
-            const member = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
-            memberName = member?.name || '';
-          }
-          data.name = `${planName} - ${ptName}`;
+      let planName = '';
+      let ptName = '';
+      let memberName = '';
+      let plan = null;
+      if (data.pt_session_plan_id) {
+        plan = await import('../ptsessionplan/ptsessionplan.repository.js').then(mod => mod.ptSessionPlanRepository.findById(data.pt_session_plan_id));
+        planName = plan?.name || '';
+      }
+      if (data.user_pt_id) {
+        const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
+        ptName = pt?.name || '';
+      }
+      if (data.user_member_id) {
+        const member = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
+        memberName = member?.name || '';
+      }
+      data.name = `${planName} - ${ptName}`;
 
-          // Generate qr_code: planname_membername_timestamptz
-          const timestamp = new Date().toISOString();
-          data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
+      // Hitung end_date otomatis dari start_date + durasi plan
+      let startDate = data.start_date ? new Date(data.start_date) : new Date();
+      let endDate = new Date(startDate);
+      if (plan) {
+        if (plan.duration_unit === 'day') {
+          endDate.setDate(endDate.getDate() + plan.duration_value);
+        } else if (plan.duration_unit === 'month') {
+          endDate.setMonth(endDate.getMonth() + plan.duration_value);
+        } else if (plan.duration_unit === 'year') {
+          endDate.setFullYear(endDate.getFullYear() + plan.duration_value);
+        }
+      }
+      if (data.extra_duration_days) {
+        endDate.setDate(endDate.getDate() + Number(data.extra_duration_days));
+      }
+      data.start_date = startDate;
+      data.end_date = endDate;
 
-          const newSession = await personalTrainerSessionRepository.create(data);
-          res.status(201).json(newSession);
+      // Generate qr_code: planname_membername_timestamptz
+      const timestamp = new Date().toISOString();
+      data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
+
+      const newSession = await personalTrainerSessionRepository.create(data);
+      return success(res, 'PT session created successfully', newSession, 201);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
   update: async (req, res) => {
@@ -79,11 +113,11 @@ export const personalTrainerSessionController = {
             planName = plan?.name || '';
           }
           if (data.user_pt_id) {
-            const pt = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
+            const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
             ptName = pt?.name || '';
           }
           if (data.user_member_id) {
-            const member = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
+            const member = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
             memberName = member?.name || '';
           }
           data.name = `${planName} - ${ptName}`;
@@ -144,6 +178,73 @@ export const personalTrainerSessionController = {
           updated_by: user?.name || null,
         });
         res.status(201).json(newSession);
+    } catch (err) {
+      res.status(500).json({ message: err.message });
+    }
+  },
+
+  renewPTSession: async (req, res) => {
+    try {
+      const data = req.body;
+      const user = req.user;
+      data.created_by = user?.name || null;
+      data.updated_by = user?.name || null;
+      // Ambil plan baru
+      const plan = await import('../ptsessionplan/ptsessionplan.repository.js').then(mod => mod.ptSessionPlanRepository.findById(data.pt_session_plan_id));
+      if (!plan) return res.status(404).json({ message: 'PT session plan not found' });
+      // Ambil session sebelumnya jika ada
+      let previousSession = null;
+      if (data.previous_ptsession_id) {
+        previousSession = await personalTrainerSessionRepository.findById(data.previous_ptsession_id);
+      }
+      // Logic perpanjangan: jika previousSession masih aktif, start_date = end_date previousSession
+      let startDate;
+      const isUpgrade = previousSession && plan.level > previousSession.pt_session_plan.level;
+      if (isUpgrade && data.start_date) {
+        // Upgrade: start_date dari input admin
+        startDate = new Date(data.start_date);
+      } else if (previousSession && previousSession.status === 'aktif' && new Date(previousSession.end_date) >= new Date()) {
+        // Perpanjangan: start_date = end_date session lama
+        startDate = new Date(previousSession.end_date);
+      } else if (data.start_date) {
+        // Untuk downgrade/renew, gunakan start_date dari input
+        startDate = new Date(data.start_date);
+      } else {
+        // Default ke hari ini jika tidak ada start_date
+        startDate = new Date();
+      }
+      let endDate = new Date(startDate);
+      if (plan.duration_unit === 'day') {
+        endDate.setDate(endDate.getDate() + plan.duration_value);
+      } else if (plan.duration_unit === 'month') {
+        endDate.setMonth(endDate.getMonth() + plan.duration_value);
+      } else if (plan.duration_unit === 'year') {
+        endDate.setFullYear(endDate.getFullYear() + plan.duration_value);
+      }
+      data.start_date = startDate;
+      data.end_date = endDate;
+      // Tracking previous_ptsession_id
+      if (previousSession) {
+        data.previous_ptsession_id = previousSession.id;
+      }
+      // Generate name dan qr_code
+      let planName = plan?.name || '';
+      let ptName = '';
+      let memberName = '';
+      if (data.user_pt_id) {
+        const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
+        ptName = pt?.name || '';
+      }
+      if (data.user_member_id) {
+        const member = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
+        memberName = member?.name || '';
+      }
+      data.name = `${planName} - ${ptName}`;
+      const timestamp = new Date().toISOString();
+      data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
+      // Create session baru
+      const newSession = await personalTrainerSessionRepository.create(data);
+      res.status(201).json(newSession);
     } catch (err) {
       res.status(500).json({ message: err.message });
     }

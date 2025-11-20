@@ -1,6 +1,6 @@
 import express from "express";
 import { membershipController } from "./membership.controller.js";
-import { authenticateJWT, authorizeAdmin } from '../../../middlewares/auth.js';
+import { authenticateJWT, authorizeAdmin } from './../../../../middlewares/auth.js';
 
 const router = express.Router();
 

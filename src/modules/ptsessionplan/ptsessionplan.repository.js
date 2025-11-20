@@ -18,6 +18,33 @@ export const ptSessionPlanRepository = {
       orderBy: { created_at: 'desc' }
     });
   },
+
+  findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
+    const skip = (page - 1) * limit;
+    const where = {
+      is_deleted: false,
+      OR: [
+        { name: { contains: search, mode: 'insensitive' } },
+        { duration: { equals: Number(search) } },
+        { price: { equals: Number(search) } }
+      ]
+    };
+    const plans = await prisma.pTSessionPlan.findMany({
+      where,
+      skip,
+      take: limit,
+      orderBy: { created_at: 'desc' }
+    });
+    const total = await prisma.pTSessionPlan.count({ where });
+    return {
+      plans,
+      total,
+      page,
+      limit,
+      hasNext: skip + plans.length < total,
+      hasPrev: page > 1
+    };
+  },
   
   findById: async (id) => {
     return await prisma.pTSessionPlan.findUnique({ where: { id: Number(id) } });
