@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import prisma from '../../config/database.js';
 import { classAttendanceRepository } from './classattendance.repository.js';
+import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 
 
 // Kirim email pengingat H-1 kelas
@@ -47,16 +48,16 @@ export const sendClassReminderEmail = async (req, res) => {
 				`,
 			});
 		}
-		res.json({ message: 'Email pengingat kelas besok sudah dikirim ke semua member.' });
+		return success(res, 'Email pengingat kelas besok sudah dikirim ke semua member.', null);
 	} catch (err) {
-		res.status(500).json({ error: err.message });
+		return error(res, cleanPrismaError(err), null, 500);
 	}
 };
 // Utility: Hitung sisa sesi harian dan bulanan member
 export const getMemberSessionLimit = async (req, res) => {
 	try {
 		const member_id = req.user?.id;
-		if (!member_id) return res.status(400).json({ message: 'member_id wajib diisi' });
+		if (!member_id) return error(res, 'member_id wajib diisi', null, 400);
 
 		// Ambil semua event plan yang diikuti member (asumsi relasi via attendance)
 		const attendances = await prisma.classAttendance.findMany({
@@ -85,9 +86,9 @@ export const getMemberSessionLimit = async (req, res) => {
 				monthly_limit: plan.unlimited_monthly_session ? 'Unlimited' : plan.monthly_limit - monthlyUsed
 			});
 		}
-		res.json(result);
+		return success(res, 'Member session limit fetched', result);
 	} catch (err) {
-		res.status(500).json({ message: err.message });
+		return error(res, cleanPrismaError(err), null, 500);
 	}
 };
 // Check-in class endpoint
@@ -95,13 +96,13 @@ export const checkinClass = async (req, res) => {
 	try {
 		const attendanceId = req.body.attendance_id;
 		const member_id = req.user?.id;
-		if (!attendanceId || !member_id) return res.status(400).json({ message: 'attendance_id dan member_id wajib diisi' });
+		if (!attendanceId || !member_id) return error(res, 'attendance_id dan member_id wajib diisi', null, 400);
 
 		// Cari attendance
 		const attendance = await prisma.classAttendance.findUnique({ where: { id: Number(attendanceId) } });
-		if (!attendance) return res.status(404).json({ message: 'Booking tidak ditemukan' });
-		if (attendance.member_id !== member_id) return res.status(403).json({ message: 'Tidak boleh check-in booking orang lain' });
-		if (attendance.status !== 'Booked') return res.status(400).json({ message: 'Booking sudah tidak bisa check-in' });
+		if (!attendance) return error(res, 'Booking tidak ditemukan', null, 404);
+		if (attendance.member_id !== member_id) return error(res, 'Tidak boleh check-in booking orang lain', null, 403);
+		if (attendance.status !== 'Booked') return error(res, 'Booking sudah tidak bisa check-in', null, 400);
 
 		// Update status ke Checked-in dan set waktu check-in
 		const now = new Date();
@@ -109,9 +110,9 @@ export const checkinClass = async (req, res) => {
 			where: { id: attendance.id },
 			data: { status: 'Checked-in', checked_in_at: now, updated_by: req.user?.name || null }
 		});
-		return res.json({ message: 'Check-in kelas berhasil', checked_in_at: now });
+		return success(res, 'Check-in kelas berhasil', { checked_in_at: now });
 	} catch (err) {
-		res.status(500).json({ message: err.message });
+		return error(res, cleanPrismaError(err), null, 500);
 	}
 };
 // Cancel booking endpoint
@@ -119,22 +120,22 @@ export const cancelBooking = async (req, res) => {
 	try {
 		const attendanceId = req.body.attendance_id;
 		const member_id = req.user?.id;
-		if (!attendanceId || !member_id) return res.status(400).json({ message: 'attendance_id dan member_id wajib diisi' });
+		if (!attendanceId || !member_id) return error(res, 'attendance_id dan member_id wajib diisi', null, 400);
 
 		// Cari attendance
 		const attendance = await prisma.classAttendance.findUnique({ where: { id: Number(attendanceId) } });
-		if (!attendance) return res.status(404).json({ message: 'Booking tidak ditemukan' });
-		if (attendance.member_id !== member_id) return res.status(403).json({ message: 'Tidak boleh membatalkan booking orang lain' });
-		if (attendance.status !== 'Booked') return res.status(400).json({ message: 'Booking sudah tidak bisa dibatalkan' });
+		if (!attendance) return error(res, 'Booking tidak ditemukan', null, 404);
+		if (attendance.member_id !== member_id) return error(res, 'Tidak boleh membatalkan booking orang lain', null, 403);
+		if (attendance.status !== 'Booked') return error(res, 'Booking sudah tidak bisa dibatalkan', null, 400);
 
 		// Update status ke Cancelled
 		await prisma.classAttendance.update({
 			where: { id: attendance.id },
 			data: { status: 'Cancelled', updated_by: req.user?.name || null }
 		});
-		return res.json({ message: 'Booking berhasil dibatalkan' });
+		return success(res, 'Booking berhasil dibatalkan', null);
 	} catch (err) {
-		res.status(500).json({ message: err.message });
+		return error(res, cleanPrismaError(err), null, 500);
 	}
 };
 
@@ -143,24 +144,24 @@ export const bookClass = async (req, res) => {
 	try {
 		const { class_id } = req.body;
 		const member_id = req.user?.id;
-		if (!class_id || !member_id) return res.status(400).json({ message: 'class_id dan member_id wajib diisi' });
+		if (!class_id || !member_id) return error(res, 'class_id dan member_id wajib diisi', null, 400);
 
 		// Ambil data class dan event plan
 		const kelas = await prisma.class.findUnique({
 			where: { id: Number(class_id) },
 			include: { event_plan: true, attendances: true }
 		});
-		if (!kelas) return res.status(404).json({ message: 'Class tidak ditemukan' });
+		if (!kelas) return error(res, 'Class tidak ditemukan', null, 404);
 
 		// Validasi slot kelas
 		const totalBooked = kelas.attendances.filter(a => a.status === 'Booked' || a.status === 'Checked-in').length;
 		if (totalBooked >= kelas.event_plan.max_visitor) {
-			return res.status(400).json({ message: 'Slot kelas sudah penuh' });
+			return error(res, 'Slot kelas sudah penuh', null, 400);
 		}
 
 		// Validasi akses member
 		const user = await prisma.user.findUnique({ where: { id: member_id } });
-		if (!user) return res.status(404).json({ message: 'Member tidak ditemukan' });
+		if (!user) return error(res, 'Member tidak ditemukan', null, 404);
 		let hasAccess = false;
 		if (kelas.class_type === 'Membership Only') {
 			const membership = await prisma.membership.findFirst({ where: { user_id: member_id, is_active: true } });
@@ -172,7 +173,7 @@ export const bookClass = async (req, res) => {
 			// Cek apakah punya event plan (bisa custom logic jika ada relasi event plan di user)
 			hasAccess = !!membership; // extend logic jika ada event plan
 		}
-		if (!hasAccess) return res.status(403).json({ message: 'Akses member tidak valid untuk kelas ini' });
+		if (!hasAccess) return error(res, 'Akses member tidak valid untuk kelas ini', null, 403);
 
 		// Validasi limit sesi
 		const plan = kelas.event_plan;
@@ -203,7 +204,7 @@ export const bookClass = async (req, res) => {
 			});
 			if (bookedMonth >= plan.monthly_limit) canBook = false;
 		}
-		if (!canBook) return res.status(400).json({ message: 'Limit sesi harian/bulanan sudah habis' });
+		if (!canBook) return error(res, 'Limit sesi harian/bulanan sudah habis', null, 400);
 
 		// Buat booking
 		const attendance = await prisma.classAttendance.create({
@@ -215,33 +216,47 @@ export const bookClass = async (req, res) => {
 				updated_by: user.name
 			}
 		});
-		return res.status(201).json({ message: 'Booking kelas berhasil', data: attendance });
+		return success(res, 'Booking kelas berhasil', attendance, 201);
 	} catch (err) {
-		res.status(500).json({ message: err.message });
+		return error(res, cleanPrismaError(err), null, 500);
 	}
 };
 
 export const classAttendanceController = {
 	getAll: async (req, res) => {
-		const search = req.query.search;
-		let attendances;
-		if (search) {
-			attendances = await classAttendanceRepository.findBySearch(search);
-		} else {
-			attendances = await classAttendanceRepository.findAll();
+		try {
+			const page = parseInt(req.query.page) || 1;
+			const limit = parseInt(req.query.limit) || 10;
+			const search = req.query.search;
+			let result;
+			if (search) {
+				result = await classAttendanceRepository.findBySearchPaginated(search, { page, limit });
+			} else {
+				result = await classAttendanceRepository.findAllPaginated({ page, limit });
+			}
+			return success(res, 'Class attendances paginated fetched', result);
+		} catch (err) {
+			return error(res, cleanPrismaError(err), null, 500);
 		}
-		res.json(attendances);
 	},
 	getAllPaginated: async (req, res) => {
-		const page = parseInt(req.query.page) || 1;
-		const limit = parseInt(req.query.limit) || 10;
-		const result = await classAttendanceRepository.findAllPaginated({ page, limit });
-		res.json(result);
+		try {
+			const page = parseInt(req.query.page) || 1;
+			const limit = parseInt(req.query.limit) || 10;
+			const result = await classAttendanceRepository.findAllPaginated({ page, limit });
+			return success(res, 'Class attendances paginated fetched', result);
+		} catch (err) {
+			return error(res, cleanPrismaError(err), null, 500);
+		}
 	},
 	getById: async (req, res) => {
-		const attendance = await classAttendanceRepository.findById(req.params.id);
-		if (!attendance) return res.status(404).json({ message: 'Attendance not found' });
-		res.json(attendance);
+		try {
+			const attendance = await classAttendanceRepository.findById(req.params.id);
+			if (!attendance) return error(res, 'Attendance not found', null, 404);
+			return success(res, 'Attendance fetched', attendance);
+		} catch (err) {
+			return error(res, cleanPrismaError(err), null, 500);
+		}
 	},
 	create: async (req, res) => {
 		try {
@@ -250,9 +265,9 @@ export const classAttendanceController = {
 			data.created_by = user?.name || null;
 			data.updated_by = user?.name || null;
 			const newAttendance = await classAttendanceRepository.create(data);
-			res.status(201).json(newAttendance);
+			return success(res, 'Attendance created successfully', newAttendance, 201);
 		} catch (err) {
-			res.status(500).json({ message: err.message });
+			return error(res, cleanPrismaError(err), null, 500);
 		}
 	},
 	update: async (req, res) => {
@@ -260,17 +275,17 @@ export const classAttendanceController = {
 			const user = req.user;
 			const data = { ...req.body, updated_by: user?.name || null };
 			const updated = await classAttendanceRepository.update(req.params.id, data);
-			res.json(updated);
+			return success(res, 'Attendance updated successfully', updated);
 		} catch (err) {
-			res.status(500).json({ message: err.message });
+			return error(res, cleanPrismaError(err), null, 500);
 		}
 	},
 	delete: async (req, res) => {
 		try {
 			await classAttendanceRepository.delete(req.params.id);
-			res.json({ message: 'Attendance deleted' });
+			return success(res, 'Attendance deleted', null);
 		} catch (err) {
-			res.status(500).json({ message: err.message });
+			return error(res, cleanPrismaError(err), null, 500);
 		}
 	},
 };

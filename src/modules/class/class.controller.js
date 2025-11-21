@@ -1,26 +1,41 @@
 import { classRepository } from './class.repository.js';
+import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 
 export const classController = {
 	getAll: async (req, res) => {
-		const search = req.query.search;
-		let classes;
-		if (search) {
-			classes = await classRepository.findBySearch(search);
-		} else {
-			classes = await classRepository.findAll();
+		try {
+			const page = parseInt(req.query.page) || 1;
+			const limit = parseInt(req.query.limit) || 10;
+			const search = req.query.search;
+			let result;
+			if (search) {
+				result = await classRepository.findBySearchPaginated(search, { page, limit });
+			} else {
+				result = await classRepository.findAllPaginated({ page, limit });
+			}
+			return success(res, 'Classes paginated fetched', result);
+		} catch (err) {
+			return error(res, cleanPrismaError(err), null, 500);
 		}
-		res.json(classes);
 	},
 	getAllPaginated: async (req, res) => {
-		const page = parseInt(req.query.page) || 1;
-		const limit = parseInt(req.query.limit) || 10;
-		const result = await classRepository.findAllPaginated({ page, limit });
-		res.json(result);
+		try {
+			const page = parseInt(req.query.page) || 1;
+			const limit = parseInt(req.query.limit) || 10;
+			const result = await classRepository.findAllPaginated({ page, limit });
+			return success(res, 'Classes paginated fetched', result);
+		} catch (err) {
+			return error(res, cleanPrismaError(err), null, 500);
+		}
 	},
 	getById: async (req, res) => {
-		const kelas = await classRepository.findById(req.params.id);
-		if (!kelas) return res.status(404).json({ message: 'Class not found' });
-		res.json(kelas);
+		try {
+			const kelas = await classRepository.findById(req.params.id);
+			if (!kelas) return error(res, 'Class not found', null, 404);
+			return success(res, 'Class fetched', kelas);
+		} catch (err) {
+			return error(res, cleanPrismaError(err), null, 500);
+		}
 	},
 	create: async (req, res) => {
 		try {
@@ -29,9 +44,9 @@ export const classController = {
 			data.created_by = user?.name || null;
 			data.updated_by = user?.name || null;
 			const newClass = await classRepository.create(data);
-			res.status(201).json(newClass);
+			return success(res, 'Class created successfully', newClass, 201);
 		} catch (err) {
-			res.status(500).json({ message: err.message });
+			return error(res, cleanPrismaError(err), null, 500);
 		}
 	},
 	update: async (req, res) => {
@@ -39,17 +54,17 @@ export const classController = {
 			const user = req.user;
 			const data = { ...req.body, updated_by: user?.name || null };
 			const updated = await classRepository.update(req.params.id, data);
-			res.json(updated);
+			return success(res, 'Class updated successfully', updated);
 		} catch (err) {
-			res.status(500).json({ message: err.message });
+			return error(res, cleanPrismaError(err), null, 500);
 		}
 	},
 	delete: async (req, res) => {
 		try {
 			await classRepository.delete(req.params.id);
-			res.json({ message: 'Class deleted' });
+			return success(res, 'Class deleted', null);
 		} catch (err) {
-			res.status(500).json({ message: err.message });
+			return error(res, cleanPrismaError(err), null, 500);
 		}
 	},
 };
