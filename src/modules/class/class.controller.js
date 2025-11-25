@@ -53,6 +53,15 @@ export const classController = {
 		try {
 			const user = req.user;
 			const data = { ...req.body, updated_by: user?.name || null };
+			// Hitung end_date otomatis jika start_date diubah dan ada event_plan
+			if (data.start_time && data.event_plan_id) {
+				const eventPlan = await import('../eventplan/eventplan.repository.js').then(mod => mod.eventPlanRepository.findById(data.event_plan_id));
+				if (eventPlan && eventPlan.minutes_per_session) {
+					const startDate = new Date(data.start_time);
+					const endDate = new Date(startDate.getTime() + eventPlan.minutes_per_session * 60000);
+					data.end_time = endDate;
+				}
+			}
 			const updated = await classRepository.update(req.params.id, data);
 			return success(res, 'Class updated successfully', updated);
 		} catch (err) {

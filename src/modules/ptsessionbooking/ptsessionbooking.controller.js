@@ -184,6 +184,8 @@ export const ptsessionBookingController = {
       if (overlapBooking) {
         return error(res, 'Booking time overlaps with another session for this plan.', null, 409);
       }
+      // Hitung quota hanya jika user membuat booking baru, bukan edit waktu booking
+      const currentBooking = await prisma.pTSessionBooking.findUnique({ where: { id: Number(req.params.id) } });
       const activeBookings = await prisma.pTSessionBooking.count({
         where: {
           user_member_id,
@@ -191,7 +193,8 @@ export const ptsessionBookingController = {
           status: 'booked',
         },
       });
-      if (activeBookings >= plan.max_session) {
+      // Jika user mengubah waktu booking, quota tidak bertambah
+      if (!currentBooking || (activeBookings >= plan.max_session && currentBooking.status !== 'booked')) {
         return error(res, 'Session quota for this plan is exhausted', null, 400);
       }
       // Cek bentrok waktu booking

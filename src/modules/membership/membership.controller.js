@@ -7,11 +7,11 @@ import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 export const membershipController = {    
   getAll: async (req, res) => {
     try {
-      const { page = 1, limit = 10 } = req.query;
+      const { page = 1, limit = 10, membership, role } = req.query;
       const memberships = await membershipRepository.findAll();
       // enrich memberships with user, membershipPlan, and schedules
       const now = new Date();
-      const enriched = await Promise.all(memberships.map(async (membership) => {
+      let enriched = await Promise.all(memberships.map(async (membership) => {
         // Update status otomatis
         if (membership.end_date && new Date(membership.end_date) < now) {
           membership.status = 'expired';
@@ -30,6 +30,16 @@ export const membershipController = {
         }
         return membership;
       }));
+      // Filter by membership status jika ada query
+      if (membership === 'active') {
+        enriched = enriched.filter(m => m.is_active);
+      } else if (membership === 'inactive') {
+        enriched = enriched.filter(m => !m.is_active);
+      }
+      // Filter by user role jika ada query
+      if (role) {
+        enriched = enriched.filter(m => m.user && m.user.role === role);
+      }
       // Pagination manual
       const startIdx = (page - 1) * limit;
       const endIdx = startIdx + parseInt(limit);
@@ -90,7 +100,11 @@ export const membershipController = {
         },
       });
       if (activeMemberships && activeMemberships.length > 0) {
-        return error(res, 'User sudah memiliki membership aktif, silakan perpanjang melalui update.', null, 400);
+        // Jika ada membership aktif, hanya boleh create jika start_date membership baru > end_date membership aktif
+        const latestActive = activeMemberships.sort((a, b) => new Date(b.end_date) - new Date(a.end_date))[0];
+        if (data.start_date && latestActive && new Date(data.start_date) <= new Date(latestActive.end_date)) {
+          return error(res, 'User sudah memiliki membership aktif, silakan perpanjang melalui update.', null, 400);
+        }
       }
       // Jika tidak ada membership aktif, buat membership baru
       // Hitung end_date otomatis
@@ -163,7 +177,21 @@ export const membershipController = {
       // Logic perpanjangan, upgrade, dan downgrade membership
       const plan = await membershipPlanRepository.findById(data.membership_plan_id);
       const currentMembership = await membershipRepository.findById(req.params.id);
-      if (plan && currentMembership) {
+      // Jika start_date diubah, hitung end_date otomatis sesuai durasi plan
+      if (plan && data.start_date) {
+        let endDate = new Date(data.start_date);
+        if (plan.duration_unit === 'day') {
+          endDate.setDate(endDate.getDate() + plan.duration_value);
+        } else if (plan.duration_unit === 'month') {
+          endDate.setMonth(endDate.getMonth() + plan.duration_value);
+        } else if (plan.duration_unit === 'year') {
+          endDate.setFullYear(endDate.getFullYear() + plan.duration_value);
+        }
+        if (data.extra_duration_days) {
+          endDate.setDate(endDate.getDate() + Number(data.extra_duration_days));
+        }
+        data.end_date = endDate;
+      // }
         // Upgrade: hanya bisa ke level di atasnya
         if (req.body.upgrade_membership) {
           if (plan.level <= currentMembership.membershipPlan.level) {

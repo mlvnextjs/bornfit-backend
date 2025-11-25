@@ -124,6 +124,21 @@ export const personalTrainerSessionController = {
 
           const planChanged = data.pt_session_plan_id && data.pt_session_plan_id != oldSession.pt_session_plan_id;
           const memberChanged = data.user_member_id && data.user_member_id != oldSession.user_member_id;
+          // Hitung end_date otomatis jika start_date diubah
+          if (data.start_date && planName) {
+            let endDate = new Date(data.start_date);
+            const plan = await import('../ptsessionplan/ptsessionplan.repository.js').then(mod => mod.ptSessionPlanRepository.findById(data.pt_session_plan_id));
+            if (plan) {
+              if (plan.duration_unit === 'day') {
+                endDate.setDate(endDate.getDate() + plan.duration_value);
+              } else if (plan.duration_unit === 'month') {
+                endDate.setMonth(endDate.getMonth() + plan.duration_value);
+              } else if (plan.duration_unit === 'year') {
+                endDate.setFullYear(endDate.getFullYear() + plan.duration_value);
+              }
+              data.end_date = endDate;
+            }
+          }
           if (planChanged || memberChanged) {
             const timestamp = new Date().toISOString();
             data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;

@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { userRepository } from './user.repository.js';
 import { membershipRepository } from '../membership/membership.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+import crypto from 'crypto';
 
 export const userController = {
   getAll: async (req, res) => {
@@ -20,7 +21,15 @@ export const userController = {
       let usersWithMembership = await Promise.all(users.map(async (user) => {
         const membershipDataArr = await membershipRepository.findAll();
         const userMemberships = membershipDataArr.filter(m => m.user_id === user.id);
-        let membershipData = userMemberships.length > 0 ? userMemberships[0] : null;
+        let membershipData = null;
+        if (membership === 'active') {
+          membershipData = userMemberships.find(m => m.is_active);
+        } else if (membership === 'inactive') {
+          membershipData = userMemberships.find(m => !m.is_active);
+        } else {
+          // default: ambil membership terbaru
+          membershipData = userMemberships.length > 0 ? userMemberships[0] : null;
+        }
         if (membershipData) {
           if (membershipData.end_date < now && membershipData.is_active) {
             await membershipRepository.update(membershipData.id, { is_active: false });
@@ -30,15 +39,18 @@ export const userController = {
             membershipData.is_active = true;
           }
           user.membership = membershipData;
+        } else {
+          user.membership = null;
         }
         return user;
       }));
-      // Filter membership status jika ada query membership
+      // Filter user yang punya membership sesuai filter
       if (membership === 'active') {
         usersWithMembership = usersWithMembership.filter(u => u.membership && u.membership.is_active);
       } else if (membership === 'inactive') {
         usersWithMembership = usersWithMembership.filter(u => u.membership && !u.membership.is_active);
       }
+
       // Pagination manual
       const startIdx = (page - 1) * limit;
       const endIdx = startIdx + parseInt(limit);
