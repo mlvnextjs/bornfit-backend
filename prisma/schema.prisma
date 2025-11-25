@@ -10,7 +10,7 @@ datasource db {
 model User {
   id                      Int   @id(map: "User_pkey") @default(autoincrement())
   name                    String
-  email                   String   @unique(map: "User_email_key")
+  email                   String?  @unique(map: "User_email_key")
   password                String?
   phone                   String?
   role                    String   // enum: member, admin, pt, staff
@@ -20,8 +20,8 @@ model User {
   emergency_contact_phone String?
   photo                   String?
   qr_code                 String   @unique @default(uuid()) @db.Uuid
-  latitude                Float?
-  longitude               Float?
+  latitude                Float? @default(0)
+  longitude               Float? @default(0)
   is_deleted              Boolean   @default(false)
   created_at              DateTime @default(now())
   created_by              String?
@@ -94,6 +94,7 @@ model Membership {
   end_date                DateTime @default(dbgenerated("(now() + interval '1 day')"))
   sales_type              String   // enum: new, renewal, upgrade
   additional_fee          Float?
+  discount_type           String?   // 'amount' atau 'percent'
   discount_amount         Float?
   discount_percent        Float?
   extra_duration_days     Int?
@@ -119,8 +120,8 @@ model MembershipCheckinLog {
   user_id       Int
   membership_id Int
   checkin_time  DateTime
-  latitude      Float?
-  longitude     Float?
+  latitude      Float? @default(0)
+  longitude     Float? @default(0)
   created_at    DateTime @default(now())
   created_by    String?
   updated_at    DateTime @default(now())
@@ -136,8 +137,8 @@ model Checkin {
   checkin_time DateTime  @default(now())
   user         User      @relation(fields: [user_id], references: [id])
   created_at   DateTime  @default(now())
-  latitude     Float?
-  longitude    Float?
+  latitude     Float? @default(0)
+  longitude    Float? @default(0)
 }
 
 model CheckinPTSession {
@@ -148,8 +149,8 @@ model CheckinPTSession {
   user         User      @relation(fields: [user_id], references: [id])
   ptsession    PersonalTrainerSession @relation(fields: [ptsession_id], references: [id])
   created_at   DateTime  @default(now())
-  latitude     Float?
-  longitude    Float?
+  latitude     Float? @default(0)
+  longitude    Float? @default(0)
 }
 
 

@@ -6,20 +6,20 @@ import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 export const userController = {
   getAll: async (req, res) => {
     try {
-      const { search, membership, page = 1, limit = 10 } = req.query;
+      const { search, membership, role, page = 1, limit = 10 } = req.query;
       let users;
-      if (search) {
-        users = await userRepository.findBySearch ? await userRepository.findBySearch(search) : await userRepository.findAll();
+      if (search && userRepository.findBySearch) {
+        users = await userRepository.findBySearch(search);
+      } else if (role) {
+        users = await userRepository.findByFilter({ role });
       } else {
         users = await userRepository.findAll();
       }
       // Ambil data membership untuk setiap user
       const now = new Date();
       let usersWithMembership = await Promise.all(users.map(async (user) => {
-        // Cari membership aktif user
         const membershipDataArr = await membershipRepository.findAll();
         const userMemberships = membershipDataArr.filter(m => m.user_id === user.id);
-        // Ambil membership yang paling baru
         let membershipData = userMemberships.length > 0 ? userMemberships[0] : null;
         if (membershipData) {
           if (membershipData.end_date < now && membershipData.is_active) {
@@ -144,6 +144,8 @@ export const userController = {
         }
       }
       let photoPath = existing.photo;
+      console.log("Existing photo:", existing.photo);
+      console.log("Uploaded file:", req.file);
       if (req.file) {
         photoPath = `/uploads/${req.file.filename}`;
       }
@@ -152,6 +154,7 @@ export const userController = {
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       const data = { ...req.body, updated_by: req.user?.name || null, photo: photoPath, updated_at: nowWib };
       const updated = await userRepository.update(id, data);
+      console.log("Updated user data:", data);
       return success(res, 'User updated successfully', updated);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);

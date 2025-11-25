@@ -1,15 +1,33 @@
 import prisma from '../../config/database.js';
 
 export const userRepository = {
-    findByQrCode: async (qr_code) => {
-        return await prisma.user.findFirst({ where: { qr_code } });
-      },
-    findByEmail: async (email) => {
-      return await prisma.user.findFirst({ where: { email } });
+    findBySearch: async (search) => {
+      return await prisma.user.findMany({
+        where: {
+          OR: [
+            { name: { contains: search, mode: 'insensitive' } },
+            { email: { contains: search, mode: 'insensitive' } },
+            { phone: { contains: search, mode: 'insensitive' } }
+          ]
+        },
+        orderBy: { created_at: 'desc' }
+      });
     },
-    findByPhone: async (phone) => {
-      return await prisma.user.findFirst({ where: { phone } });
+  findByFilter: async (filter = {}) => {
+    const where = {};
+    if (filter.role) where.role = filter.role;
+    // Bisa ditambah filter lain di sini
+    return await prisma.user.findMany({ where, orderBy: { created_at: 'desc' } });
+  },
+  findByQrCode: async (qr_code) => {
+      return await prisma.user.findFirst({ where: { qr_code } });
     },
+  findByEmail: async (email) => {
+    return await prisma.user.findFirst({ where: { email } });
+  },
+  findByPhone: async (phone) => {
+    return await prisma.user.findFirst({ where: { phone } });
+  },
   findAll: async () => {
     return await prisma.user.findMany({ orderBy: { created_at: 'desc' } });
   },
