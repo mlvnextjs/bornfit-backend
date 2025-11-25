@@ -100,7 +100,7 @@ model Membership {
   extra_duration_days     Int?
   extra_session           Int?
   note                    String?
-  final_price             Float
+  final_price             Float @default(0)
   status                  String   // active, expired, cancelled, pending
   is_active               Boolean  @default(true)
   previous_membership_id Int?
