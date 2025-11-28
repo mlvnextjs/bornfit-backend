@@ -1,5 +1,7 @@
 import { personalTrainerSessionRepository } from './personaltrainersession.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+import { formatTanggal } from '../../utils/format.js';
+import { ptsessionBookingRepository } from '../ptsessionbooking/ptsessionbooking.repository.js';
 
 export const personalTrainerSessionController = {
   getAll: async (req, res) => {
@@ -13,7 +15,21 @@ export const personalTrainerSessionController = {
         } else {
           result = await personalTrainerSessionRepository.findAllPaginated({ page, limit });
         }
+        
+        if (result.sessions) {
+          for (const session of result.sessions) {
+            try {
+              const totalBooking = await ptsessionBookingRepository.findByPTSessionIDStatus(session.id, ['booked', 'completed']);
+              session.remaining_session = session.pt_session_plan ? session.pt_session_plan.max_session - totalBooking : 0;
+              session.remaining_session = session.remaining_session < 0 ? 0 : session.remaining_session;
+            } catch (e) {
+              console.log("ERROR IN LOOP:", e);
+            }
+          }
+        }
+
         return success(res, 'PT sessions paginated fetched', result);
+        
       } catch (err) {
         return error(res, cleanPrismaError(err), null, 500);
       }
@@ -23,7 +39,20 @@ export const personalTrainerSessionController = {
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 10;
       const result = await personalTrainerSessionRepository.findAllPaginated({ page, limit });
+      if (result.sessions) {
+       for (const session of result.sessions) {
+          try {
+            const totalBooking = await ptsessionBookingRepository.findByPTSessionIDStatus(session.id, ['booked', 'completed']);
+            session.remaining_session = session.pt_session_plan ? session.pt_session_plan.max_session - totalBooking : 0;
+            session.remaining_session = session.remaining_session < 0 ? 0 : session.remaining_session;
+          } catch (e) {
+            console.log("ERROR IN LOOP:", e);
+          }
+        }
+      }
+
       return success(res, 'PT sessions paginated fetched', result);
+
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
     }
@@ -32,7 +61,18 @@ export const personalTrainerSessionController = {
     try {
       const session = await personalTrainerSessionRepository.findById(req.params.id);
       if (!session) return error(res, 'Session not found', null, 404);
+
+      try {
+        const plan = session.pt_session_plan;
+        const totalBooking = await ptsessionBookingRepository.findByPTSessionIDStatus(session.id, ['booked', 'completed']);
+        session.remaining_session = plan ? plan.max_session - totalBooking : 0;
+        session.remaining_session = session.remaining_session < 0 ? 0 : session.remaining_session;
+      } catch (e) {
+        console.log("ERROR CALCULATING REMAINING SESSION:", e);
+      }
+
       return success(res, 'PT session fetched', session);
+
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
     }
@@ -40,8 +80,27 @@ export const personalTrainerSessionController = {
   getByMemberId: async (req, res) => {
     try {
       const { user_member_id } = req.params;
-      const sessions = await personalTrainerSessionRepository.findByMemberId(user_member_id);
-      return success(res, 'PT sessions by member fetched', sessions);
+      const page = parseInt(req.query.page) || 1;
+      const limit = parseInt(req.query.limit) || 10;
+      const search = req.query.search;
+      let result;
+      if (search) {
+        result = await personalTrainerSessionRepository.findByMemberIdSearchPaginated(user_member_id, search, { page, limit });
+      } else {
+        result = await personalTrainerSessionRepository.findByMemberId(user_member_id, { page, limit });
+      }
+      if (result.sessions) {
+        for (const session of result.sessions) {
+          try {
+            const totalBooking = await ptsessionBookingRepository.findByPTSessionIDStatus(session.id, ['booked', 'completed']);
+            session.remaining_session = session.pt_session_plan ? session.pt_session_plan.max_session - totalBooking : 0;
+            session.remaining_session = session.remaining_session < 0 ? 0 : session.remaining_session;
+          } catch (e) {
+            console.log("ERROR IN LOOP:", e);
+          }
+        }
+      }
+      return success(res, 'PT sessions by member fetched', result);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
     }
@@ -68,8 +127,7 @@ export const personalTrainerSessionController = {
       if (data.user_member_id) {
         const member = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
         memberName = member?.name || '';
-      }
-      data.name = `${planName} - ${ptName}`;
+      }      
 
       // Hitung end_date otomatis dari start_date + durasi plan
       let startDate = data.start_date ? new Date(data.start_date) : new Date();
@@ -88,6 +146,7 @@ export const personalTrainerSessionController = {
       }
       data.start_date = startDate;
       data.end_date = endDate;
+      data.name = `${planName} - ${ptName} (${formatTanggal(startDate)} - ${formatTanggal(endDate)})`;
 
       // Generate qr_code: planname_membername_timestamptz
       const timestamp = new Date().toISOString();
@@ -186,7 +245,7 @@ export const personalTrainerSessionController = {
           user_member_id: Number(user_member_id),
           user_pt_id: Number(user_pt_id),
           join_date: new Date(),
-          status: 'aktif',
+          status: 'active',
           booking_start: startDate,
           booking_end: endDate,
           created_by: user?.name || null,
@@ -218,7 +277,7 @@ export const personalTrainerSessionController = {
       if (isUpgrade && data.start_date) {
         // Upgrade: start_date dari input admin
         startDate = new Date(data.start_date);
-      } else if (previousSession && previousSession.status === 'aktif' && new Date(previousSession.end_date) >= new Date()) {
+      } else if (previousSession && previousSession.status === 'active' && new Date(previousSession.end_date) >= new Date()) {
         // Perpanjangan: start_date = end_date session lama
         startDate = new Date(previousSession.end_date);
       } else if (data.start_date) {

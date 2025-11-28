@@ -102,10 +102,10 @@ export const ptsessionBookingController = {
         where: {
           user_member_id,
           personal_trainer_session_id,
-          status: 'booked',
+          status: { in: ['booked', 'completed'] },
         },
       });
-      if (activeBookings >= plan.max_session) {
+      if (['booked', 'completed'].includes(status) && activeBookings >= plan.max_session) {
         return error(res, 'Session quota for this plan is exhausted', null, 400);
       }
       // Cek bentrok waktu booking
@@ -138,6 +138,14 @@ export const ptsessionBookingController = {
   update: async (req, res) => {
     try {
       const { personal_trainer_session_id, booking_time, status, user_member_id } = req.body;
+      // Jika status diubah menjadi cancelled, lewati semua validasi quota dan bentrok waktu
+      if (status === 'cancelled' || status === 'completed') {
+        const updated = await ptsessionBookingRepository.update(req.params.id, {
+          ...req.body,
+        });
+        return success(res, 'PT session booking updated successfully', updated);
+      }
+      // ...existing code (validasi booking seperti sebelumnya)...
       // Ambil PersonalTrainerSession terbaru
       const ptSession = await prisma.personalTrainerSession.findUnique({ where: { id: personal_trainer_session_id } });
       if (!ptSession) return error(res, 'PersonalTrainerSession not found', null, 400);

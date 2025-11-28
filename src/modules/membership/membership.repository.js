@@ -16,5 +16,14 @@ export const membershipRepository = {
   },
   delete: async (id) => {
     return await prisma.membership.delete({ where: { id: Number(id) } });
-  }
+  },
+  findActiveByUser: async (user_id) => {
+  return await prisma.membership.findMany({
+    where: {
+      user_id: Number(user_id),
+      status: 'active',
+      is_active: true
+    }
+  });
+}
 };

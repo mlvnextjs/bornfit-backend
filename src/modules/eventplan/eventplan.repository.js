@@ -42,15 +42,26 @@ export const eventPlanRepository = {
 		return await prisma.eventPlan.delete({ where: { id: Number(id) } });
 	},
 
-	findAllPaginated: async ({ page = 1, limit = 10 }) => {
+	findAllPaginated: async ({ page = 1, limit = 10, search, is_active }) => {
 		const skip = (page - 1) * limit;
+		let where = {};
+		if (typeof is_active !== 'undefined') {
+			where.is_active = is_active === true || is_active === 'true';
+		}
+		if (search) {
+			where.OR = [
+				{ name: { contains: search, mode: 'insensitive' } },
+				{ access_type: { contains: search, mode: 'insensitive' } }
+			];
+		}
 		const plans = await prisma.eventPlan.findMany({
 			skip,
 			take: limit,
+			where,
 			include: { classes: true },
 			orderBy: { created_at: 'desc' }
 		});
-		const total = await prisma.eventPlan.count();
+		const total = await prisma.eventPlan.count({ where });
 		return {
 			plans,
 			total,

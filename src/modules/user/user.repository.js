@@ -16,6 +16,7 @@ export const userRepository = {
   findByFilter: async (filter = {}) => {
     const where = {};
     if (filter.role) where.role = filter.role;
+      if (filter.exclude_role) where.NOT = { role: filter.exclude_role };
     // Bisa ditambah filter lain di sini
     return await prisma.user.findMany({ where, orderBy: { created_at: 'desc' } });
   },

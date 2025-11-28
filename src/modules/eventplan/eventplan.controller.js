@@ -7,12 +7,9 @@ export const eventPlanController = {
 			const page = parseInt(req.query.page) || 1;
 			const limit = parseInt(req.query.limit) || 10;
 			const search = req.query.search;
+			const is_active = req.query.is_active;
 			let result;
-			if (search) {
-				result = await eventPlanRepository.findBySearchPaginated(search, { page, limit });
-			} else {
-				result = await eventPlanRepository.findAllPaginated({ page, limit });
-			}
+			result = await eventPlanRepository.findAllPaginated({ page, limit, search, is_active });
 			return success(res, 'Event plans paginated fetched', result);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);

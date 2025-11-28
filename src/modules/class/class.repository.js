@@ -1,6 +1,35 @@
 import prisma from '../../config/database.js';
 
 export const classRepository = {
+		findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
+			const skip = (page - 1) * limit;
+			const where = {
+				OR: [
+					{ notes: { contains: search, mode: 'insensitive' } },
+					{ class_type: { contains: search, mode: 'insensitive' } }
+				]
+			};
+			const classes = await prisma.class.findMany({
+				where,
+				skip,
+				take: limit,
+				include: {
+					event_plan: true,
+					instructor: true,
+					attendances: true
+				},
+				orderBy: { created_at: 'desc' }
+			});
+			const total = await prisma.class.count({ where });
+			return {
+				classes,
+				total,
+				page,
+				limit,
+				hasNext: skip + classes.length < total,
+				hasPrev: page > 1
+			};
+		},
 	findAll: async () => {
 		return await prisma.class.findMany({
 			include: {

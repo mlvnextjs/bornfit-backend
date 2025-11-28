@@ -12,6 +12,7 @@ import personalTrainerSessionRoutes from '../modules/personaltrainersession/pers
 import ptSessionBookingRoutes from '../modules/ptsessionbooking/ptsessionbooking.route.js';
 import classRoutes from '../modules/class/class.route.js';
 import classAttendanceRoutes from '../modules/classattendance/classattendance.route.js';
+import classPurchaseRoutes from '../modules/classpurchase/classpurchase.route.js';
 import eventPlanRoutes from '../modules/eventplan/eventplan.route.js';
 import ratingRoutes from '../modules/rating/rating.route.js';
 import reportRoutes from '../modules/report/report.route.js';
@@ -47,6 +48,7 @@ router.use('/ptsessionbookings', ptSessionBookingRoutes);
 
 router.use('/classes', classRoutes);
 router.use('/classattendances', classAttendanceRoutes);
+router.use('/classpurchases', classPurchaseRoutes);
 router.use('/eventplans', eventPlanRoutes);
 router.use('/ratings', ratingRoutes);
 router.use('/reports', reportRoutes);

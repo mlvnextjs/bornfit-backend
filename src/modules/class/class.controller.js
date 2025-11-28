@@ -1,5 +1,6 @@
 import { classRepository } from './class.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+import { formatTanggalWaktu } from '../../utils/format.js';
 
 export const classController = {
 	getAll: async (req, res) => {
@@ -43,7 +44,35 @@ export const classController = {
 			const user = req.user;
 			data.created_by = user?.name || null;
 			data.updated_by = user?.name || null;
-			const newClass = await classRepository.create(data);
+			let planName = '';
+			let ptName = '';
+			let minutes_per_session = 0;
+			if (data.event_plan_id) {
+				const plan = await import('../eventplan/eventplan.repository.js').then(mod => mod.eventPlanRepository.findById(data.event_plan_id));
+				planName = plan?.name || '';
+				minutes_per_session = plan?.minutes_per_session || 0;
+			}
+			if (data.instructor_id) {
+				const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.instructor_id));
+				ptName = pt?.name || '';
+			}
+			// Hitung end_time otomatis jika start_time dan minutes_per_session tersedia
+			if (data.start_time && minutes_per_session > 0) {
+				const startDate = new Date(data.start_time);
+				data.end_time = new Date(startDate.getTime() + minutes_per_session * 60000);
+			}
+
+			const minus7Hours = (date) => new Date(date.getTime() - 7 * 60 * 60 * 1000);
+			// data.start_time = minus7Hours(new Date(data.start_time));
+			// data.end_time = minus7Hours(new Date(data.end_time));
+			const start_time_minus7 = minus7Hours(new Date(data.start_time));
+			const end_time_minus7 = minus7Hours(new Date(data.end_time));
+			data.name = `${planName} - ${ptName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
+			const createData = {
+				...data,
+				total_manual_checkin: data.total_manual_checkin ?? 0
+			};
+			const newClass = await classRepository.create(createData);
 			return success(res, 'Class created successfully', newClass, 201);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);
@@ -53,15 +82,32 @@ export const classController = {
 		try {
 			const user = req.user;
 			const data = { ...req.body, updated_by: user?.name || null };
-			// Hitung end_date otomatis jika start_date diubah dan ada event_plan
+			// Hitung end_time otomatis jika start_time diubah dan ada event_plan
 			if (data.start_time && data.event_plan_id) {
 				const eventPlan = await import('../eventplan/eventplan.repository.js').then(mod => mod.eventPlanRepository.findById(data.event_plan_id));
 				if (eventPlan && eventPlan.minutes_per_session) {
 					const startDate = new Date(data.start_time);
-					const endDate = new Date(startDate.getTime() + eventPlan.minutes_per_session * 60000);
-					data.end_time = endDate;
+					data.end_time = new Date(startDate.getTime() + eventPlan.minutes_per_session * 60000);
 				}
 			}
+
+			let planName = '';
+			let ptName = '';
+			let minutes_per_session = 0;
+			if (data.event_plan_id) {
+				const plan = await import('../eventplan/eventplan.repository.js').then(mod => mod.eventPlanRepository.findById(data.event_plan_id));
+				planName = plan?.name || '';
+				minutes_per_session = plan?.minutes_per_session || 0;
+			}
+			if (data.instructor_id) {
+				const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.instructor_id));
+				ptName = pt?.name || '';
+			}
+			const minus7Hours = (date) => new Date(date.getTime() - 7 * 60 * 60 * 1000);
+			const start_time_minus7 = minus7Hours(new Date(data.start_time));
+			const end_time_minus7 = minus7Hours(new Date(data.end_time));
+			data.name = `${planName} - ${ptName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
+			
 			const updated = await classRepository.update(req.params.id, data);
 			return success(res, 'Class updated successfully', updated);
 		} catch (err) {

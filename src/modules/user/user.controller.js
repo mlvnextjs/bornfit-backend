@@ -7,12 +7,14 @@ import crypto from 'crypto';
 export const userController = {
   getAll: async (req, res) => {
     try {
-      const { search, membership, role, page = 1, limit = 10 } = req.query;
+      const { search, membership, role, exclude_role, page = 1, limit = 10 } = req.query;
       let users;
       if (search && userRepository.findBySearch) {
         users = await userRepository.findBySearch(search);
       } else if (role) {
         users = await userRepository.findByFilter({ role });
+      } else if (exclude_role) {
+        users = await userRepository.findByFilter({ exclude_role });
       } else {
         users = await userRepository.findAll();
       }
@@ -61,8 +63,8 @@ export const userController = {
         total: usersWithMembership.length,
         users: paginatedUsers
       });
-    } catch (error) {
-      return error(res, 'Internal server error', { detail: error.message }, 500);
+    } catch (err) {
+      return error(res, 'Internal server error', { detail: err.message }, 500);
     }
   },
   getById: async (req, res) => {
@@ -86,8 +88,8 @@ export const userController = {
         user.membership = membershipData;
       }
       return success(res, 'User fetched successfully', user);
-    } catch (error) {
-      res.status(500).json({ error: 'Internal server error', detail: error.message });
+    } catch (err) {
+      return error(res, 'Internal server error', { detail: err.message }, 500);
     }
   },
   create: async (req, res) => {

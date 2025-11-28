@@ -30,7 +30,8 @@ model User {
 
   memberships Membership[]
   membershipCheckinLogs MembershipCheckinLog[]
-  referredMemberships Membership[] @relation("ReferralUser")
+  referredMemberMemberships Membership[] @relation("ReferralUserMember")
+  referredStaffMemberships Membership[] @relation("ReferralUserStaff")
 
   checkins    Checkin[]    // relasi ke tabel Checkin
   memberSessions PersonalTrainerSession[] @relation("MemberSession")
@@ -41,6 +42,8 @@ model User {
   classes Class[]
 
   classAttendances ClassAttendance[]
+  classPurchases ClassPurchase[]
+  @@map("user")
 }
 
 model MembershipPlan {
@@ -69,6 +72,7 @@ model MembershipPlan {
 
   memberships Membership[]
   schedules MembershipPlanSchedule[]
+  @@map("membership_plan")
 }
 
 model MembershipPlanSchedule {
@@ -83,13 +87,15 @@ model MembershipPlanSchedule {
   updated_by          String?
 
   membershipPlan MembershipPlan @relation(fields: [membership_plan_id], references: [id])
+  @@map("membership_plan_schedule")
 }
 
 model Membership {
   id                      Int   @id(map: "Membership_pkey") @default(autoincrement())
   user_id                 Int
   membership_plan_id      Int  
-  referral_user_id        Int?
+  referral_user_member_id Int?
+  referral_user_staff_id  Int?
   start_date              DateTime @default(now())
   end_date                DateTime @default(dbgenerated("(now() + interval '1 day')"))
   sales_type              String   // enum: new, renewal, upgrade
@@ -112,7 +118,9 @@ model Membership {
   user User @relation(fields: [user_id], references: [id])
   membershipPlan MembershipPlan @relation(fields: [membership_plan_id], references: [id])
   membershipCheckinLogs MembershipCheckinLog[]
-  referralUser User? @relation("ReferralUser", fields: [referral_user_id], references: [id])
+  referralUserMember User? @relation("ReferralUserMember", fields: [referral_user_member_id], references: [id])
+  referralUserStaff User? @relation("ReferralUserStaff", fields: [referral_user_staff_id], references: [id])
+  @@map("membership")
 }
 
 model MembershipCheckinLog {
@@ -129,6 +137,7 @@ model MembershipCheckinLog {
 
   user User @relation(fields: [user_id], references: [id])
   membership Membership @relation(fields: [membership_id], references: [id])
+  @@map("membership_checkin_log")
 }
 
 model Checkin {
@@ -139,6 +148,7 @@ model Checkin {
   created_at   DateTime  @default(now())
   latitude     Float? @default(0)
   longitude    Float? @default(0)
+  @@map("checkin")
 }
 
 model CheckinPTSession {
@@ -151,13 +161,7 @@ model CheckinPTSession {
   created_at   DateTime  @default(now())
   latitude     Float? @default(0)
   longitude    Float? @default(0)
-}
-
-
-enum PTSessionStatus {
-  aktif
-  selesai
-  batal
+  @@map("checkin_pt_session")
 }
 
 model PTSessionPlan {
@@ -177,6 +181,7 @@ model PTSessionPlan {
   is_deleted          Boolean   @default(false)
   sessions            PersonalTrainerSession[]
   ptSessionBookings   PTSessionBooking[]
+  @@map("pt_session_plan")
 }
 
 model PersonalTrainerSession {
@@ -187,7 +192,7 @@ model PersonalTrainerSession {
   join_date         DateTime         @default(now()) // delete
   start_date        DateTime         @default(now())
   end_date          DateTime         @default(dbgenerated("(now() + interval '1 day')"))
-  status            PTSessionStatus  @default(aktif)
+  status            String           // active, expired, pending
   pt_session_plan   PTSessionPlan    @relation(fields: [pt_session_plan_id], references: [id])
   user_member       User             @relation("MemberSession", fields: [user_member_id], references: [id])
   user_pt           User             @relation("PTSession", fields: [user_pt_id], references: [id])
@@ -197,12 +202,14 @@ model PersonalTrainerSession {
   updated_by        String?
   is_deleted        Boolean   @default(false)
   name              String?
+  remaining_session Int?
   qr_code           String? // delete
 
   booking_start     DateTime? // delete
   booking_end       DateTime? // delete
   ptSessionBookings PTSessionBooking[]
   checkinPTSessions CheckinPTSession[]
+  @@map("personal_trainer_session")
 }
 model PTSessionBooking {
   id                         Int      @id @default(autoincrement())
@@ -220,6 +227,7 @@ model PTSessionBooking {
   user_member                User     @relation("UserMember", fields: [user_member_id], references: [id])
   pt_session_plan            PTSessionPlan @relation(fields: [pt_session_plan_id], references: [id])
   personal_trainer_session   PersonalTrainerSession @relation(fields: [personal_trainer_session_id], references: [id])
+  @@map("pt_session_booking")
 }
 
 model EventPlan {
@@ -239,12 +247,14 @@ model EventPlan {
   updated_at              DateTime @default(now())
   updated_by              String?
   classes                 Class[]
+  @@map("event_plan")
 }
 
 model Class {
   id                      Int      @id @default(autoincrement())
   event_plan_id           Int
   instructor_id           Int
+  name                    String?
   class_date              DateTime
   start_time              DateTime
   end_time                DateTime?
@@ -258,6 +268,24 @@ model Class {
   event_plan              EventPlan @relation(fields: [event_plan_id], references: [id])
   instructor              User      @relation(fields: [instructor_id], references: [id])
   attendances             ClassAttendance[]
+  classPurchases          ClassPurchase[]
+  @@map("class")
+}
+
+model ClassPurchase {
+  id            Int      @id @default(autoincrement())
+  user_id       Int
+  class_id      Int
+  purchase_date DateTime @default(now())
+  price         Float
+  created_at    DateTime @default(now())
+  created_by    String?
+  updated_at    DateTime @default(now())
+  updated_by    String?
+
+  user          User     @relation(fields: [user_id], references: [id])
+  class         Class    @relation(fields: [class_id], references: [id])
+  @@map("class_purchase")
 }
 
 model ClassAttendance {
@@ -272,4 +300,5 @@ model ClassAttendance {
   updated_by              String?
   class                   Class    @relation(fields: [class_id], references: [id])
   member                  User     @relation(fields: [member_id], references: [id])
+  @@map("class_attendance")
 }

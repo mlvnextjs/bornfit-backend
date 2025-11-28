@@ -1,6 +1,38 @@
 import prisma from '../../config/database.js';
 
 export const personalTrainerSessionRepository = {
+    findByMemberIdSearchPaginated: async (user_member_id, search, { page = 1, limit = 10 }) => {
+      const skip = (page - 1) * limit;
+      const where = {
+        user_member_id: Number(user_member_id),
+        is_deleted: false,
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { user_pt: { name: { contains: search, mode: 'insensitive' } } },
+          { pt_session_plan: { name: { contains: search, mode: 'insensitive' } } }
+        ]
+      };
+      const sessions = await prisma.personalTrainerSession.findMany({
+        where,
+        skip,
+        take: limit,
+        include: {
+          pt_session_plan: true,
+          user_member: true,
+          user_pt: true,
+        },
+        orderBy: { created_at: 'desc' }
+      });
+      const total = await prisma.personalTrainerSession.count({ where });
+      return {
+        sessions,
+        total,
+        page,
+        limit,
+        hasNext: skip + sessions.length < total,
+        hasPrev: page > 1
+      };
+    },
   findAll: async () => {
     return await prisma.personalTrainerSession.findMany({
       include: {
@@ -94,7 +126,7 @@ export const personalTrainerSessionRepository = {
       return await prisma.personalTrainerSession.findFirst({
         where: {
           user_pt_id: Number(user_pt_id),
-          status: 'aktif',
+          status: 'active',
           OR: [
             {
               booking_start: { lt: new Date(end.getTime() + 1000) },
@@ -128,10 +160,28 @@ export const personalTrainerSessionRepository = {
     };
   },
 
-  findByMemberId: async (user_member_id) => {
-    return await prisma.personalTrainerSession.findMany({
-      where: { user_member_id: Number(user_member_id) },
+  findByMemberId: async (user_member_id, { page = 1, limit = 10 } = {}) => {
+    const skip = (page - 1) * limit;
+    const where = { user_member_id: Number(user_member_id), is_deleted: false };
+    const sessions = await prisma.personalTrainerSession.findMany({
+      where,
+      skip,
+      take: limit,
+      include: {
+        pt_session_plan: true,
+        user_member: true,
+        user_pt: true,
+      },
       orderBy: { created_at: 'desc' }
     });
+    const total = await prisma.personalTrainerSession.count({ where });
+    return {
+      sessions,
+      total,
+      page,
+      limit,
+      hasNext: skip + sessions.length < total,
+      hasPrev: page > 1
+    };
   },
 };

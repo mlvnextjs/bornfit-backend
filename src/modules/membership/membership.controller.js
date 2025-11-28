@@ -12,21 +12,28 @@ export const membershipController = {
       // enrich memberships with user, membershipPlan, and schedules
       const now = new Date();
       let enriched = await Promise.all(memberships.map(async (membership) => {
-        // Update status otomatis
-        if (membership.end_date && new Date(membership.end_date) < now) {
-          membership.status = 'expired';
-          membership.is_active = false;
-        } else if (membership.start_date && new Date(membership.start_date) > now) {
-          membership.status = 'pending';
-          membership.is_active = false;
-        } else {
-          membership.status = 'active';
-          membership.is_active = true;
-        }
+        // Update status otomatis, prioritaskan is_active dari database
+        // if (membership.is_active === false) {
+        //   membership.status = 'expired';
+        //   membership.is_active = false;
+        // } else 
+        // if (membership.end_date && new Date(membership.end_date) < now) {
+        //   membership.status = 'expired';
+        //   membership.is_active = false;
+        // } else if (membership.start_date && new Date(membership.start_date) > now) {
+        //   membership.status = 'pending';
+        //   membership.is_active = false;
+        // } else {
+        //   membership.status = 'active';
+        //   membership.is_active = true;
+        // }
         membership.user = await userRepository.findById(membership.user_id);
         membership.membershipPlan = await membershipPlanRepository.findById(membership.membership_plan_id);
-        if (membership.referral_user_id) {
-          membership.referralUser = await userRepository.findById(membership.referral_user_id);
+        if (membership.referral_user_staff_id) {
+          membership.referralUserStaff = await userRepository.findById(membership.referral_user_staff_id);
+        }
+        if (membership.referral_user_member_id) {
+          membership.referralUserMember = await userRepository.findById(membership.referral_user_member_id);
         }
         return membership;
       }));
@@ -59,8 +66,12 @@ export const membershipController = {
     try {
       const membership = await membershipRepository.findById(req.params.id);
       if (!membership) return error(res, 'Membership not found', null, 404);
-      // Update status otomatis
+      // Update status otomatis, prioritaskan is_active dari database
       const now = new Date();
+      // if (membership.is_active === false) {
+      //   membership.status = 'expired';
+      //   membership.is_active = false;
+      // } else 
       if (membership.end_date && new Date(membership.end_date) < now) {
         membership.status = 'expired';
         membership.is_active = false;
@@ -89,20 +100,18 @@ export const membershipController = {
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       data.created_at = nowWib;
       data.updated_at = nowWib;
-      // Ambil plan untuk perhitungan otomatis
+
       const plan = await membershipPlanRepository.findById(data.membership_plan_id);
-      // Cek membership aktif user
-      const activeMemberships = await membershipRepository.findAll({
-        where: {
-          user_id: Number(data.user_id),
-          status: 'active',
-          is_active: true
-        },
-      });
+      const activeMemberships = await membershipRepository.findActiveByUser(data.user_id);
+      
       if (activeMemberships && activeMemberships.length > 0) {
-        // Jika ada membership aktif, hanya boleh create jika start_date membership baru > end_date membership aktif
         const latestActive = activeMemberships.sort((a, b) => new Date(b.end_date) - new Date(a.end_date))[0];
-        if (data.start_date && latestActive && new Date(data.start_date) <= new Date(latestActive.end_date)) {
+        const latestPlan = latestActive?.membershipPlan || await membershipPlanRepository.findById(latestActive.membership_plan_id);
+        if (plan && latestPlan && plan.level > latestPlan.level) {
+          await membershipRepository.update(latestActive.id, { is_active: false, status: 'expired', updated_by: req.user?.name || null });
+          data.status = 'active';
+          data.is_active = true;
+        } else if (data.start_date && latestActive && new Date(data.start_date) <= new Date(latestActive.end_date)) {
           return error(res, 'User sudah memiliki membership aktif, silakan perpanjang melalui update.', null, 400);
         }
       }
@@ -138,29 +147,43 @@ export const membershipController = {
       // Set status dan is_active sesuai tanggal
       const now = new Date();
       if (data.end_date && new Date(data.end_date) < now) {
+        console.log("SETTING EXPIRED STATUS");
         data.status = 'expired';
         data.is_active = false;
       } else if (data.start_date && new Date(data.start_date) > now) {
+        console.log("SETTING PENDING STATUS");
         data.status = 'pending';
         data.is_active = false;
       } else {
+        console.log("SETTING ACTIVE STATUS");
         data.status = 'active';
         data.is_active = true;
       }
-      // Implementasi referral: simpan referral_user_id jika ada
-      if (data.referral_user_id) {
-        // Pastikan referral_user_id valid dan merupakan sales, trainer, atau staff
-        const referralUser = await userRepository.findById(data.referral_user_id);
-        if (!referralUser || !['sales', 'trainer', 'staff'].includes(referralUser.role)) {
-          return error(res, 'Referral hanya boleh sales, trainer, atau staff.', null, 400);
+      // Implementasi referral: simpan referral_user_staff_id jika ada
+      if (data.referral_user_staff_id) {
+        // Pastikan referral_user_staff_id valid dan merupakan sales, trainer, atau staff
+        const referralUserStaff = await userRepository.findById(data.referral_user_staff_id);
+        if (!referralUserStaff || !['sales', 'trainer', 'staff', 'opscan'].includes(referralUserStaff.role)) {
+          return error(res, 'The Referral Staff option is valid only for Sales, Trainer, Opscan or Staff roles.', null, 400);
         }
       }
+      if (data.referral_user_member_id) {
+        const referralUserMember = await userRepository.findById(data.referral_user_member_id);
+        if (!referralUserMember || referralUserMember.role !== 'member') {
+          return error(res, 'The Referral Member option is valid only for the Member role.', null, 400);
+        }
+      }
+      // console.log("FINAL DATA TO CREATE:", data);
       const newMembership = await membershipRepository.create(data);
+      // console.log("NEW MEMBERSHIP CREATED:", newMembership);
       // enrich response
       newMembership.user = await userRepository.findById(newMembership.user_id);
       newMembership.membershipPlan = plan;
-      if (newMembership.referral_user_id) {
-        newMembership.referralUser = await userRepository.findById(newMembership.referral_user_id);
+      if (newMembership.referral_user_staff_id) {
+        newMembership.referralUserStaff = await userRepository.findById(newMembership.referral_user_staff_id);
+      }
+      if (newMembership.referral_user_member_id) {
+        newMembership.referralUserMember = await userRepository.findById(newMembership.referral_user_member_id);
       }
       return success(res, 'Membership created successfully', newMembership, 201);
     } catch (err) {
@@ -177,6 +200,10 @@ export const membershipController = {
       // Logic perpanjangan, upgrade, dan downgrade membership
       const plan = await membershipPlanRepository.findById(data.membership_plan_id);
       const currentMembership = await membershipRepository.findById(req.params.id);
+      // Jika upgrade ke plan level lebih tinggi, nonaktifkan membership lama
+      if (plan && currentMembership && plan.level > currentMembership.membershipPlan.level) {
+        await membershipRepository.update(currentMembership.id, { is_active: false, status: 'expired', updated_by: req.user?.name || null });
+      }
       // Jika start_date diubah, hitung end_date otomatis sesuai durasi plan
       if (plan && data.start_date) {
         let endDate = new Date(data.start_date);
@@ -393,11 +420,17 @@ export const membershipController = {
         data.status = 'active';
         data.is_active = true;
       }
-      // Implementasi referral: simpan referral_user_id jika ada
-      if (data.referral_user_id) {
-        const referralUser = await userRepository.findById(data.referral_user_id);
-        if (!referralUser || !['sales', 'trainer', 'staff'].includes(referralUser.role)) {
-          return error(res, 'Referral hanya boleh sales, trainer, atau staff.', null, 400);
+      // Implementasi referral: simpan referral_user_staff_id jika ada
+      if (data.referral_user_staff_id) {
+        const referralUserStaff = await userRepository.findById(data.referral_user_staff_id);
+        if (!referralUserStaff || !['sales', 'trainer', 'staff'].includes(referralUserStaff.role)) {
+          return error(res, 'The Referral Staff option is valid only for Sales, Trainer, or Staff roles.', null, 400);
+        }
+      }
+      if (data.referral_user_member_id) {
+        const referralUserMember = await userRepository.findById(data.referral_user_member_id);
+        if (!referralUserMember || referralUserMember.role !== 'member') {
+          return error(res, 'The Referral Member option is valid only for the Member role.', null, 400);
         }
       }
       // Simpan previous_membership_id jika ada
@@ -408,8 +441,11 @@ export const membershipController = {
       // enrich response
       newMembership.user = await userRepository.findById(newMembership.user_id);
       newMembership.membershipPlan = plan;
-      if (newMembership.referral_user_id) {
-        newMembership.referralUser = await userRepository.findById(newMembership.referral_user_id);
+      if (newMembership.referral_user_staff_id) {
+        newMembership.referralUserStaff = await userRepository.findById(newMembership.referral_user_staff_id);
+      }
+      if (newMembership.referral_user_member_id) {
+        newMembership.referralUserMember = await userRepository.findById(newMembership.referral_user_member_id);
       }
       return success(res, 'Membership renewed/created successfully', newMembership, 201);
     } catch (err) {

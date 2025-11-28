@@ -1,0 +1,86 @@
+import prisma from '../../config/database.js';
+
+export const classPurchaseRepository = {
+    findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
+      const skip = (page - 1) * limit;
+      const where = {
+        OR: [
+          { created_by: { contains: search, mode: 'insensitive' } },
+          { user: { name: { contains: search, mode: 'insensitive' } } },
+          { class: { name: { contains: search, mode: 'insensitive' } } }
+        ]
+      };
+      const purchases = await prisma.classPurchase.findMany({
+        where,
+        skip,
+        take: limit,
+        include: {
+          user: true,
+          class: true
+        },
+        orderBy: { created_at: 'desc' }
+      });
+      const total = await prisma.classPurchase.count({ where });
+      return {
+        purchases,
+        total,
+        page,
+        limit,
+        hasNext: skip + purchases.length < total,
+        hasPrev: page > 1
+      };
+    },
+  findAll: async () => {
+    return await prisma.classPurchase.findMany({
+      include: {
+        user: true,
+        class: true
+      },
+      orderBy: { created_at: 'desc' }
+    });
+  },
+
+  findById: async (id) => {
+    return await prisma.classPurchase.findUnique({
+      where: { id: Number(id) },
+      include: {
+        user: true,
+        class: true
+      }
+    });
+  },
+
+  findAllPaginated: async ({ page = 1, limit = 10 }) => {
+    const skip = (page - 1) * limit;
+    const purchases = await prisma.classPurchase.findMany({
+      skip,
+      take: limit,
+      include: {
+        user: true,
+        class: true
+      },
+      orderBy: { created_at: 'desc' }
+    });
+    const total = await prisma.classPurchase.count();
+    return {
+      purchases,
+      total,
+      page,
+      limit,
+      hasNext: skip + purchases.length < total,
+      hasPrev: page > 1
+    };
+  },
+
+  create: async (data) => {
+    return await prisma.classPurchase.create({ data });
+  },
+
+  update: async (id, data) => {
+    return await prisma.classPurchase.update({ where: { id: Number(id) }, data });
+  },
+
+  delete: async (id) => {
+    return await prisma.classPurchase.delete({ where: { id: Number(id) } });
+  }
+};

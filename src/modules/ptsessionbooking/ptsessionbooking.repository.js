@@ -125,6 +125,17 @@ export const ptsessionBookingRepository = {
     });
   },
 
+  findByPTSessionIDStatus: async (pt_session_id, status) => {
+    return await prisma.pTSessionBooking.count({
+      where: {
+        personal_trainer_session_id: Number(pt_session_id),
+        AND: [
+          { status: { in: status } }
+        ]
+      }
+    });
+  },
+
   findAllPaginated: async ({ page = 1, limit = 10 }) => {
     const skip = (page - 1) * limit;
     const bookings = await prisma.pTSessionBooking.findMany({
