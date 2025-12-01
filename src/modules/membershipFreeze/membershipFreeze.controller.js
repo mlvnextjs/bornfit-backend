@@ -1,0 +1,213 @@
+import { membershipFreezeRepository } from './membershipFreeze.repository.js';
+import { membershipRepository } from '../membership/membership.repository.js';
+import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+
+export const membershipFreezeController = {
+  getAll: async (req, res) => {
+    try {
+      const { page = 1, limit = 10, membership_id, status } = req.query;
+      
+      let where = {};
+      if (membership_id) {
+        where.membership_id = Number(membership_id);
+      }
+      if (status) {
+        where.status = status;
+      }
+      
+      const freezes = await membershipFreezeRepository.findAll({ where });
+      
+      // Pagination
+      const startIdx = (page - 1) * limit;
+      const endIdx = startIdx + parseInt(limit);
+      const paginated = freezes.slice(startIdx, endIdx);
+      
+      return success(res, 'Membership freezes fetched successfully', {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total: freezes.length,
+        freezes: paginated
+      });
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
+  },
+  
+  getById: async (req, res) => {
+    try {
+      const freeze = await membershipFreezeRepository.findById(req.params.id);
+      if (!freeze) {
+        return error(res, 'Membership freeze not found', null, 404);
+      }
+      return success(res, 'Membership freeze fetched successfully', freeze);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
+  },
+  
+  create: async (req, res) => {
+    try {
+      const data = req.body;
+      data.created_by = req.user?.name || null;
+      data.updated_by = req.user?.name || null;
+      
+      // Audit columns WIB
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+      data.created_at = nowWib;
+      data.updated_at = nowWib;
+      
+      // Validasi membership harus aktif
+      const membership = await membershipRepository.findById(data.membership_id);
+      if (!membership) {
+        return error(res, 'Membership not found', null, 404);
+      }
+      if (membership.status !== 'active') {
+        return error(res, 'Can only freeze active membership', null, 400);
+      }
+      
+      // Cek apakah sudah ada freeze aktif
+      const existingFreeze = await membershipFreezeRepository.findByMembershipId(data.membership_id);
+      if (existingFreeze && existingFreeze.length > 0) {
+        return error(res, 'Membership already has an active freeze', null, 400);
+      }
+      
+      // Set status default
+      if (!data.status) {
+        data.status = 'active';
+      }
+      
+      // Set default fee jika tidak ada
+      if (!data.fee) {
+        data.fee = 0;
+      }
+      
+      const freeze = await membershipFreezeRepository.create(data);
+      
+      // Set membership status to frozen if freeze is active
+      if (data.status === 'active') {
+        await membershipRepository.update(membership.id, {
+          status: 'frozen',
+          updated_by: req.user?.name || null
+        });
+      }
+      
+      // Enrich response
+      const enrichedFreeze = await membershipFreezeRepository.findById(freeze.id);
+      
+      return success(res, 'Membership freeze created successfully', enrichedFreeze, 201);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
+  },
+  
+  update: async (req, res) => {
+    try {
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+      const data = { 
+        ...req.body, 
+        updated_by: req.user?.name || null, 
+        updated_at: nowWib 
+      };
+      
+      const freeze = await membershipFreezeRepository.findById(req.params.id);
+      if (!freeze) {
+        return error(res, 'Membership freeze not found', null, 404);
+      }
+      
+      // Jika status berubah menjadi completed, set unfreeze_at dan kembalikan membership ke active
+      if (data.status === 'completed' && !data.unfreeze_at) {
+        data.unfreeze_at = nowWib;
+      }
+      
+      // Update membership status based on freeze status
+      if (data.status === 'completed' || data.status === 'cancelled') {
+        // Hitung durasi freeze dan perpanjang end_date
+        const freezeDuration = new Date(freeze.unfreeze_at || nowWib) - new Date(freeze.freeze_at);
+        const freezeDays = Math.ceil(freezeDuration / (1000 * 60 * 60 * 24));
+        
+        const membership = await membershipRepository.findById(freeze.membership_id);
+        const newEndDate = new Date(membership.end_date);
+        newEndDate.setDate(newEndDate.getDate() + freezeDays);
+        
+        // Kembalikan membership ke active dan perpanjang end_date
+        await membershipRepository.update(freeze.membership_id, {
+          status: 'active',
+          end_date: newEndDate,
+          updated_by: req.user?.name || null
+        });
+      } else if (data.status === 'active') {
+        // Set membership ke frozen
+        await membershipRepository.update(freeze.membership_id, {
+          status: 'frozen',
+          updated_by: req.user?.name || null
+        });
+      }
+      
+      const updated = await membershipFreezeRepository.update(req.params.id, data);
+      
+      // Enrich response
+      const enrichedFreeze = await membershipFreezeRepository.findById(updated.id);
+      
+      return success(res, 'Membership freeze updated successfully', enrichedFreeze);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
+  },
+  
+  delete: async (req, res) => {
+    try {
+      await membershipFreezeRepository.delete(req.params.id);
+      return success(res, 'Membership freeze deleted successfully', null);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
+  },
+  
+  // Unfreeze membership
+  unfreeze: async (req, res) => {
+    try {
+      const freeze = await membershipFreezeRepository.findById(req.params.id);
+      if (!freeze) {
+        return error(res, 'Membership freeze not found', null, 404);
+      }
+      
+      if (freeze.status !== 'active') {
+        return error(res, 'Freeze is not active', null, 400);
+      }
+      
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+      
+      const updated = await membershipFreezeRepository.update(req.params.id, {
+        status: 'completed',
+        unfreeze_at: nowWib,
+        updated_by: req.user?.name || null,
+        updated_at: nowWib
+      });
+      
+      // Hitung durasi freeze dan perpanjang end_date
+      const freezeDuration = nowWib - new Date(freeze.freeze_at);
+      const freezeDays = Math.ceil(freezeDuration / (1000 * 60 * 60 * 24));
+      
+      const membership = await membershipRepository.findById(freeze.membership_id);
+      const newEndDate = new Date(membership.end_date);
+      newEndDate.setDate(newEndDate.getDate() + freezeDays);
+      
+      // Kembalikan membership status ke active dan perpanjang end_date
+      await membershipRepository.update(freeze.membership_id, {
+        status: 'active',
+        end_date: newEndDate,
+        updated_by: req.user?.name || null
+      });
+      
+      // Enrich response
+      const enrichedFreeze = await membershipFreezeRepository.findById(updated.id);
+      
+      return success(res, 'Membership unfrozen successfully', enrichedFreeze);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
+  },
+};

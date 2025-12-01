@@ -13,5 +13,6 @@ router.post('/update-status-cron', membershipController.updateStatusCron);
 router.get('/available-plans/:userId', membershipController.getAvailablePlans);
 router.post('/renew', membershipController.renewMembership);
 router.get('/period/:userId', membershipController.getMembershipPeriod);
+router.get('/member/:userId', membershipController.getMembershipByMemberId);
 
 export default router;

@@ -4,6 +4,7 @@ export const userRepository = {
     findBySearch: async (search) => {
       return await prisma.user.findMany({
         where: {
+          is_deleted: false,
           OR: [
             { name: { contains: search, mode: 'insensitive' } },
             { email: { contains: search, mode: 'insensitive' } },
@@ -18,7 +19,7 @@ export const userRepository = {
     if (filter.role) where.role = filter.role;
       if (filter.exclude_role) where.NOT = { role: filter.exclude_role };
     // Bisa ditambah filter lain di sini
-    return await prisma.user.findMany({ where, orderBy: { created_at: 'desc' } });
+    return await prisma.user.findMany({ where: {is_deleted: false}, orderBy: { created_at: 'desc' } });
   },
   findByQrCode: async (qr_code) => {
       return await prisma.user.findFirst({ where: { qr_code } });
@@ -30,7 +31,7 @@ export const userRepository = {
     return await prisma.user.findFirst({ where: { phone } });
   },
   findAll: async () => {
-    return await prisma.user.findMany({ orderBy: { created_at: 'desc' } });
+    return await prisma.user.findMany({ where: {is_deleted: false}, orderBy: { created_at: 'desc' } });
   },
   findById: async (id) => {
     return await prisma.user.findUnique({ where: { id } });

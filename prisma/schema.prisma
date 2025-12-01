@@ -43,6 +43,9 @@ model User {
 
   classAttendances ClassAttendance[]
   classPurchases ClassPurchase[]
+  
+  transfersFrom MembershipTransfer[] @relation("TransferFromUser")
+  transfersTo MembershipTransfer[] @relation("TransferToUser")
   @@map("user")
 }
 
@@ -120,6 +123,10 @@ model Membership {
   membershipCheckinLogs MembershipCheckinLog[]
   referralUserMember User? @relation("ReferralUserMember", fields: [referral_user_member_id], references: [id])
   referralUserStaff User? @relation("ReferralUserStaff", fields: [referral_user_staff_id], references: [id])
+  
+  membershipFreezes MembershipFreeze[]
+  membershipTransfersFrom MembershipTransfer[] @relation("TransferFromMembership")
+  membershipTransfersTo MembershipTransfer[] @relation("TransferToMembership")
   @@map("membership")
 }
 
@@ -301,4 +308,45 @@ model ClassAttendance {
   class                   Class    @relation(fields: [class_id], references: [id])
   member                  User     @relation(fields: [member_id], references: [id])
   @@map("class_attendance")
+}
+
+model MembershipFreeze {
+  id                      Int      @id @default(autoincrement())
+  membership_id           Int
+  freeze_at               DateTime
+  unfreeze_at             DateTime?
+  fee                     Float    @default(0)
+  reason                  String?
+  status                  String   // active, completed, cancelled
+  created_at              DateTime @default(now())
+  created_by              String?
+  updated_at              DateTime @default(now())
+  updated_by              String?
+
+  membership              Membership @relation(fields: [membership_id], references: [id])
+  @@map("membership_freeze")
+}
+
+model MembershipTransfer {
+  id                      Int      @id @default(autoincrement())
+  from_membership_id      Int
+  to_membership_id        Int?
+  from_user_id            Int
+  to_user_id              Int
+  transfer_date           DateTime @default(now())
+  fee                     Float    @default(0)
+  reason                  String?
+  status                  String   // pending, completed, cancelled
+  approved_by             String?
+  approved_at             DateTime?
+  created_at              DateTime @default(now())
+  created_by              String?
+  updated_at              DateTime @default(now())
+  updated_by              String?
+
+  fromMembership          Membership @relation("TransferFromMembership", fields: [from_membership_id], references: [id])
+  toMembership            Membership? @relation("TransferToMembership", fields: [to_membership_id], references: [id])
+  fromUser                User @relation("TransferFromUser", fields: [from_user_id], references: [id])
+  toUser                  User @relation("TransferToUser", fields: [to_user_id], references: [id])
+  @@map("membership_transfer")
 }

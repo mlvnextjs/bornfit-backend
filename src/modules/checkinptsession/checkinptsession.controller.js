@@ -98,7 +98,7 @@ export const checkinPTSessionController = {
         const membership = await prisma.membership.findUnique({ where: { user_id: user.id } });
         const now = new Date();
         if (!membership || !membership.is_active || membership.end_date < now) {
-          return res.status(400).json({ message: 'Membership tidak aktif atau sudah expired.' });
+          return res.status(400).json({ message: 'Your membership is no longer active or has expired.' });
         }
         const nowUtc = new Date();
         const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
@@ -177,8 +177,14 @@ export const checkinPTSessionController = {
       });
 
       if (!membership) {
-        return res.status(400).json({ message: 'Membership tidak ditemukan.' });
+        return res.status(400).json({ message: 'Membership not found.' });
       }
+
+        // Ambil data membership plan
+        let membershipPlan = null;
+        if (membership.membership_plan_id) {
+          membershipPlan = await prisma.membershipPlan.findUnique({ where: { id: membership.membership_plan_id } });
+        }
 
       // Penyesuaian waktu untuk zona waktu WIB (UTC + 7 jam)
       const nowUtc = new Date();
@@ -190,8 +196,13 @@ export const checkinPTSessionController = {
       // perbandingan dengan nowUtc valid
       const endDateAsUtc = new Date(endDate.getTime() - 7 * 60 * 60 * 1000); 
       
+      console.log("membership: ", membership);
+      if (membership.status === 'frozen') {
+        return res.status(400).json({ message: 'Membership is currently frozen. Please contact admin to unfreeze.' });
+      }
+
       if (membership.is_active === false || endDateAsUtc < nowUtc) {
-        return res.status(400).json({ message: 'Membership tidak lagi aktif atau sudah kadaluarsa.' });
+        return res.status(400).json({ message: 'Your membership is no longer active or has expired.' });
       }
 
       // --- PENCATATAN CHECK-IN UTAMA (HANYA SATU TABEL) ---
@@ -240,7 +251,8 @@ export const checkinPTSessionController = {
           user: {
             ...userDetail,
             photo: userDetail.photo || null,
-            membership: membership,
+              membership: membership,
+              membership_plan: membershipPlan,
           },
           ptsessions: ptsessions, // Mengganti ptsession dengan ptsessions (list)
           type: "membership", // Tipe utama check-in adalah membership

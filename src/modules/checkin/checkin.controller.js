@@ -53,6 +53,13 @@ export const checkinController = {
           .json({ message: 'Membership is no longer active or expired' });
       }
 
+      // Check if membership is frozen
+      if (membership.status === 'frozen') {
+        return res
+          .status(400)
+          .json({ message: 'Membership is currently frozen. Please contact admin to unfreeze.' });
+      }
+
       // Set created_at manually to WIB
       const checkin = await checkinRepository.create({
         user_id: user.id,

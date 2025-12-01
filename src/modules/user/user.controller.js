@@ -175,13 +175,18 @@ export const userController = {
     }
   },
   delete: async (req, res) => {
+    console.log("Delete user request received");
+    const id = Number(req.params.id);
     try {
-      const existing = await userRepository.findById(req.params.id);
+      console.log("Delete request for user ID:", req.params.id);
+      const existing = await userRepository.findById(id);
+      console.log("Existing user data:", existing);
       if (!existing) {
         return error(res, 'User not found', null, 404);
       }
       // Soft delete: set is_deleted = true
-      await userRepository.update(req.params.id, { is_deleted: true });
+      await userRepository.update(id, { is_deleted: true });
+      console.log("User soft deleted");
       return success(res, 'User deleted (soft delete)', null);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);

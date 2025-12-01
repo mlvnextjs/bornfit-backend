@@ -163,8 +163,8 @@ export const membershipController = {
       if (data.referral_user_staff_id) {
         // Pastikan referral_user_staff_id valid dan merupakan sales, trainer, atau staff
         const referralUserStaff = await userRepository.findById(data.referral_user_staff_id);
-        if (!referralUserStaff || !['sales', 'trainer', 'staff', 'opscan'].includes(referralUserStaff.role)) {
-          return error(res, 'The Referral Staff option is valid only for Sales, Trainer, Opscan or Staff roles.', null, 400);
+        if (!referralUserStaff || !['sales', 'trainer', 'staff', 'opscan', 'instructor'].includes(referralUserStaff.role)) {
+          return error(res, 'The Referral Staff option is valid only for Sales, Trainer, Instructor, Opscan or Staff roles.', null, 400);
         }
       }
       if (data.referral_user_member_id) {
@@ -283,17 +283,19 @@ export const membershipController = {
       }
       // Set status dan is_active sesuai tanggal
       const now = new Date();
-      if (data.end_date && new Date(data.end_date) < now) {
-        data.status = 'expired';
-        data.is_active = false;
-      } else if (data.start_date && new Date(data.start_date) > now) {
-        data.status = 'pending';
-        data.is_active = false;
-      } else {
-        data.status = 'active';
-        data.is_active = true;
-      }
+      // if (data.end_date && new Date(data.end_date) < now) {
+      //   data.status = 'expired';
+      //   data.is_active = false;
+      // } else if (data.start_date && new Date(data.start_date) > now) {
+      //   data.status = 'pending';
+      //   data.is_active = false;
+      // } else {
+      //   data.status = 'active';
+      //   data.is_active = true;
+      // }
+      console.log("BEFORE UPDATE DATA:", data);
       const updated = await membershipRepository.update(req.params.id, data);
+      console.log("UPDATED MEMBERSHIP:", updated);
       // enrich response
       updated.user = await userRepository.findById(updated.user_id);
       updated.membershipPlan = plan;
@@ -423,8 +425,8 @@ export const membershipController = {
       // Implementasi referral: simpan referral_user_staff_id jika ada
       if (data.referral_user_staff_id) {
         const referralUserStaff = await userRepository.findById(data.referral_user_staff_id);
-        if (!referralUserStaff || !['sales', 'trainer', 'staff'].includes(referralUserStaff.role)) {
-          return error(res, 'The Referral Staff option is valid only for Sales, Trainer, or Staff roles.', null, 400);
+        if (!referralUserStaff || !['sales', 'trainer', 'staff', 'opscan', 'instructor'].includes(referralUserStaff.role)) {
+          return error(res, 'The Referral Staff option is valid only for Sales, Trainer, Instructor, Opscan or Staff roles.', null, 400);
         }
       }
       if (data.referral_user_member_id) {
@@ -502,4 +504,27 @@ export const membershipController = {
       return error(res, cleanPrismaError(err), null, 500);
     }
   },
+
+  getMembershipByMemberId: async (req, res) => {
+    try {
+      const userId = Number(req.params.userId);
+      // Ambil semua membership user dengan status pending atau active
+      const memberships = await membershipRepository.findAll({
+        where: {
+          user_id: userId,
+          status: { in: ['pending', 'active'] }
+        },
+        orderBy: { start_date: 'asc' }
+      });
+      // Enrich dengan membershipPlan dan user
+      const enriched = await Promise.all(memberships.map(async (membership) => {
+        membership.user = await userRepository.findById(membership.user_id);
+        membership.membershipPlan = await membershipPlanRepository.findById(membership.membership_plan_id);
+        return membership;
+      }));
+      return success(res, 'Memberships (pending & active) fetched', enriched);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
+    }
+  }
 };

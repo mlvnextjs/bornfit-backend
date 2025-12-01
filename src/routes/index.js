@@ -4,6 +4,8 @@ import membershipPlanRoutes from '../modules/membershipPlan/membershipPlan.route
 import membershipPlanScheduleRoutes from '../modules/membershipPlanSchedule/membershipPlanSchedule.route.js';
 import membershipRoutes from '../modules/membership/membership.route.js';
 import membershipCheckinLogRoutes from '../modules/membershipCheckinLog/membershipCheckinLog.route.js';
+import membershipFreezeRoutes from '../modules/membershipFreeze/membershipFreeze.route.js';
+import membershipTransferRoutes from '../modules/membershipTransfer/membershipTransfer.route.js';
 import checkinRoutes from '../modules/checkin/checkin.route.js';
 import checkinPTSessionRoutes from '../modules/checkinptsession/checkinptsession.route.js';
 import loginRoutes from "../modules/auth/auth.route.js"
@@ -41,6 +43,8 @@ router.use('/membership-plans', membershipPlanRoutes);
 router.use('/membership-plan-schedules', membershipPlanScheduleRoutes);
 router.use('/memberships', membershipRoutes);
 router.use('/membership-checkin-logs', membershipCheckinLogRoutes);
+router.use('/membership-freezes', membershipFreezeRoutes);
+router.use('/membership-transfers', membershipTransferRoutes);
 
 router.use('/ptsessionplans', ptSessionPlanRoutes);
 router.use('/personaltrainersessions', personalTrainerSessionRoutes);
