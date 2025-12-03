@@ -1,9 +1,61 @@
 import { membershipReportRepository } from './membershipReport.repository.js';
 import { Parser } from 'json2csv';
 import xlsx from 'xlsx';
-import { success, error } from '../../utils/apiResponse.js';
+import { success, error } from '../../../utils/apiResponse.js';
 
 export const membershipReportController = {
+  // Get membership data for table display
+  async getData(req, res) {
+    try {
+      const { status, membership_plan_id, start_date, end_date, page = 1, limit = 50 } = req.query;
+      
+      const memberships = await membershipReportRepository.getMembershipReport({
+        status,
+        membership_plan_id,
+        start_date,
+        end_date
+      });
+
+      // Format data untuk tabel
+      const formattedData = memberships.map(m => ({
+        id: m.id,
+        member_id: m.user.qr_code,
+        member_name: m.user.name,
+        email: m.user.email,
+        phone: m.user.phone,
+        membership_plan: m.membershipPlan.name,
+        plan_level: m.membershipPlan.level,
+        price: m.final_price,
+        duration: `${m.membershipPlan.duration_value} ${m.membershipPlan.duration_unit}`,
+        start_date: m.start_date,
+        end_date: m.end_date,
+        status: m.status,
+        is_active: m.is_active,
+        created_at: m.created_at,
+        created_by: m.created_by
+      }));
+
+      // Simple pagination
+      const pageNum = Number(page);
+      const limitNum = Number(limit);
+      const startIndex = (pageNum - 1) * limitNum;
+      const endIndex = startIndex + limitNum;
+      const paginatedData = formattedData.slice(startIndex, endIndex);
+
+      return success(res, 'Membership data fetched successfully', {
+        data: paginatedData,
+        pagination: {
+          total: formattedData.length,
+          page: pageNum,
+          limit: limitNum,
+          total_pages: Math.ceil(formattedData.length / limitNum)
+        }
+      });
+    } catch (err) {
+      return error(res, err.message, null, 500);
+    }
+  },
+
   // Get membership summary statistics
   async getSummary(req, res) {
     try {

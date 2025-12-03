@@ -46,6 +46,8 @@ model User {
   
   transfersFrom MembershipTransfer[] @relation("TransferFromUser")
   transfersTo MembershipTransfer[] @relation("TransferToUser")
+  
+  transactions Transaction[]
   @@map("user")
 }
 
@@ -127,6 +129,8 @@ model Membership {
   membershipFreezes MembershipFreeze[]
   membershipTransfersFrom MembershipTransfer[] @relation("TransferFromMembership")
   membershipTransfersTo MembershipTransfer[] @relation("TransferToMembership")
+  
+  transactions Transaction[]
   @@map("membership")
 }
 
@@ -216,6 +220,8 @@ model PersonalTrainerSession {
   booking_end       DateTime? // delete
   ptSessionBookings PTSessionBooking[]
   checkinPTSessions CheckinPTSession[]
+  
+  transactions Transaction[]
   @@map("personal_trainer_session")
 }
 model PTSessionBooking {
@@ -292,6 +298,8 @@ model ClassPurchase {
 
   user          User     @relation(fields: [user_id], references: [id])
   class         Class    @relation(fields: [class_id], references: [id])
+  
+  transactions Transaction[]
   @@map("class_purchase")
 }
 
@@ -349,4 +357,63 @@ model MembershipTransfer {
   fromUser                User @relation("TransferFromUser", fields: [from_user_id], references: [id])
   toUser                  User @relation("TransferToUser", fields: [to_user_id], references: [id])
   @@map("membership_transfer")
+}
+
+model Transaction {
+  id                  Int      @id @default(autoincrement())
+  invoice_number      String   @unique
+  transaction_date    DateTime @default(now())
+  user_id             Int
+  transaction_type    String   // membership, pt_session, class_purchase
+  
+  // Reference IDs (only one will be filled based on type)
+  membership_id       Int?
+  pt_session_id       Int?
+  class_purchase_id   Int?
+  
+  // Item details
+  item_name           String
+  item_description    String?
+  quantity            Int      @default(1)
+  unit_price          Float
+  
+  // Pricing breakdown
+  subtotal            Float
+  discount_amount     Float    @default(0)
+  discount_percent    Float?
+  tax_amount          Float    @default(0)
+  tax_percent         Float    @default(11)
+  additional_fee      Float    @default(0)
+  total_amount        Float
+  
+  // PT Trainer info (only for PT Session)
+  pt_name             String?
+  
+  // Payment info (optional for now)
+  payment_method      String?
+  payment_status      String   @default("paid") // pending, paid, cancelled, refunded
+  payment_date        DateTime?
+  
+  // Document tracking
+  invoice_sent        Boolean  @default(false)
+  invoice_sent_at     DateTime?
+  agreement_sent      Boolean  @default(false)
+  agreement_sent_at   DateTime?
+  
+  // Admin who processed
+  processed_by_name   String?  // Name of admin who created this transaction
+  processed_by_email  String?  // Email of admin who created this transaction
+  
+  notes               String?
+  created_at          DateTime @default(now())
+  created_by          String?
+  updated_at          DateTime @default(now())
+  updated_by          String?
+  
+  user                User     @relation(fields: [user_id], references: [id])
+  membership          Membership? @relation(fields: [membership_id], references: [id])
+  ptSession           PersonalTrainerSession? @relation(fields: [pt_session_id], references: [id])
+  classPurchase       ClassPurchase? @relation(fields: [class_purchase_id], references: [id])
+  
+  @@map("transaction")
 }

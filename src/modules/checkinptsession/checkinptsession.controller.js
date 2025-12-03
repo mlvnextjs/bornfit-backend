@@ -196,7 +196,6 @@ export const checkinPTSessionController = {
       // perbandingan dengan nowUtc valid
       const endDateAsUtc = new Date(endDate.getTime() - 7 * 60 * 60 * 1000); 
       
-      console.log("membership: ", membership);
       if (membership.status === 'frozen') {
         return res.status(400).json({ message: 'Membership is currently frozen. Please contact admin to unfreeze.' });
       }

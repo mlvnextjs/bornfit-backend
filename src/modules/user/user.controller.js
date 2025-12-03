@@ -3,6 +3,7 @@ import { userRepository } from './user.repository.js';
 import { membershipRepository } from '../membership/membership.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import crypto from 'crypto';
+import { emailService } from '../../utils/emailService.js';
 
 export const userController = {
   getAll: async (req, res) => {
@@ -128,6 +129,19 @@ export const userController = {
         return error(res, 'Phone is already registered', null, 409);
       }
       const newUser = await userRepository.create(data);
+      
+      // Auto-send QR code via email jika email valid
+      if (newUser.email && emailService.validateEmail(newUser.email)) {
+        // Send asynchronously, don't wait
+        emailService.sendQRCode({
+          email: newUser.email,
+          userName: newUser.name,
+          qrCodeData: newUser.qr_code
+        }).catch(err => {
+          console.error('Failed to send QR code email:', err);
+        });
+      }
+      
       return success(res, 'User created successfully', newUser, 201);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -190,6 +204,117 @@ export const userController = {
       return success(res, 'User deleted (soft delete)', null);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
+    }
+  },
+
+  // QR Code Email Functions
+  verifyEmail: async (req, res) => {
+    try {
+      const { email } = req.body;
+      
+      if (!email || !emailService.validateEmail(email)) {
+        return error(res, 'Valid email address is required', null, 400);
+      }
+      
+      const isValid = await emailService.verifyEmail(email);
+      
+      return success(res, 'Email verification completed', {
+        email,
+        isValid,
+        message: isValid ? 'Email is valid' : 'Email verification failed'
+      });
+    } catch (err) {
+      return error(res, 'Email verification failed. Please check the email address.', { detail: err.message }, 400);
+    }
+  },
+
+  sendQRCodeToEmail: async (req, res) => {
+    try {
+      const userId = Number(req.params.id);
+      const { email } = req.body;
+      
+      if (!email || !emailService.validateEmail(email)) {
+        return error(res, 'Valid email address is required', null, 400);
+      }
+      
+      const user = await userRepository.findById(userId);
+      if (!user) {
+        return error(res, 'User not found', null, 404);
+      }
+      
+      if (user.is_deleted) {
+        return error(res, 'User account is deleted', null, 400);
+      }
+      
+      if (!user.qr_code) {
+        return error(res, 'User does not have a QR code', null, 400);
+      }
+      
+      // Verify email before sending
+      const isValid = await emailService.verifyEmail(email);
+      if (!isValid) {
+        return error(res, 'Email verification failed. Please check the email address.', null, 400);
+      }
+      
+      // Send QR code
+      const result = await emailService.sendQRCode({
+        email,
+        userName: user.name,
+        qrCodeData: user.qr_code
+      });
+      
+      // Update user email jika berbeda
+      if (user.email !== email) {
+        await userRepository.update(userId, { email });
+      }
+      
+      return success(res, 'QR code sent successfully to email', {
+        email,
+        messageId: result.messageId
+      });
+    } catch (err) {
+      return error(res, 'Failed to send QR code', { detail: err.message }, 500);
+    }
+  },
+
+  resendQRCode: async (req, res) => {
+    try {
+      const userId = Number(req.params.id);
+      
+      const user = await userRepository.findById(userId);
+      if (!user) {
+        return error(res, 'User not found', null, 404);
+      }
+      
+      if (user.is_deleted) {
+        return error(res, 'User account is deleted', null, 400);
+      }
+      
+      if (!user.qr_code) {
+        return error(res, 'User does not have a QR code', null, 400);
+      }
+      
+      if (!user.email) {
+        return error(res, 'User does not have an email address registered', null, 400);
+      }
+      
+      if (!emailService.validateEmail(user.email)) {
+        return error(res, 'User email is invalid', null, 400);
+      }
+      
+      // Send QR code
+      const result = await emailService.sendQRCode({
+        email: user.email,
+        userName: user.name,
+        qrCodeData: user.qr_code
+      });
+      
+      return success(res, 'QR code resent successfully', {
+        email: user.email,
+        messageId: result.messageId
+      });
+    } catch (err) {
+      return error(res, 'Failed to resend QR code', { detail: err.message }, 500);
     }
   }
 };

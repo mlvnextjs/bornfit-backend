@@ -26,7 +26,7 @@ async function main() {
   console.log('Old data cleaned.');
 
   // --- CREATE USERS ---
-  const password = await bcrypt.hash('password123', 10);
+  const password = await bcrypt.hash('1234', 10);
 
   const users = {
     kibo1: await prisma.user.create({

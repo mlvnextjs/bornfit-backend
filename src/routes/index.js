@@ -6,8 +6,11 @@ import membershipRoutes from '../modules/membership/membership.route.js';
 import membershipCheckinLogRoutes from '../modules/membershipCheckinLog/membershipCheckinLog.route.js';
 import membershipFreezeRoutes from '../modules/membershipFreeze/membershipFreeze.route.js';
 import membershipTransferRoutes from '../modules/membershipTransfer/membershipTransfer.route.js';
-import membershipReportRoutes from '../modules/membershipReport/membershipReport.route.js';
-import checkinReportRoutes from '../modules/checkinReport/checkinReport.route.js';
+import membershipReportRoutes from '../modules/report/membershipReport/membershipReport.route.js';
+import checkinReportRoutes from '../modules/report/checkinReport/checkinReport.route.js';
+import revenueReportRoutes from '../modules/report/revenueReport/revenueReport.route.js';
+import ptSessionReportRoutes from '../modules/report/ptSessionReport/ptSessionReport.route.js';
+import classReportRoutes from '../modules/report/classReport/classReport.route.js';
 import checkinRoutes from '../modules/checkin/checkin.route.js';
 import checkinPTSessionRoutes from '../modules/checkinptsession/checkinptsession.route.js';
 import loginRoutes from "../modules/auth/auth.route.js"
@@ -20,6 +23,7 @@ import classPurchaseRoutes from '../modules/classpurchase/classpurchase.route.js
 import eventPlanRoutes from '../modules/eventplan/eventplan.route.js';
 import ratingRoutes from '../modules/rating/rating.route.js';
 import reportRoutes from '../modules/report/report.route.js';
+import transactionRoutes from '../modules/transaction/transaction.route.js';
 import webhookRoutes from './webhook.route.js';
 
 import userV1Routes from '../modules/v1/user_v1/user.route.js';
@@ -49,6 +53,9 @@ router.use('/membership-freezes', membershipFreezeRoutes);
 router.use('/membership-transfers', membershipTransferRoutes);
 router.use('/membership-reports', membershipReportRoutes);
 router.use('/checkin-reports', checkinReportRoutes);
+router.use('/revenue-reports', revenueReportRoutes);
+router.use('/pt-session-reports', ptSessionReportRoutes);
+router.use('/class-reports', classReportRoutes);
 
 router.use('/ptsessionplans', ptSessionPlanRoutes);
 router.use('/personaltrainersessions', personalTrainerSessionRoutes);
@@ -60,6 +67,7 @@ router.use('/classpurchases', classPurchaseRoutes);
 router.use('/eventplans', eventPlanRoutes);
 router.use('/ratings', ratingRoutes);
 router.use('/reports', reportRoutes);
+router.use('/transactions', transactionRoutes);
 
 router.use('/webhook', webhookRoutes);
 

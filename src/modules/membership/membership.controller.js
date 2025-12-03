@@ -3,6 +3,16 @@ import { membershipRepository } from './membership.repository.js';
 import { userRepository } from '../user/user.repository.js';
 import { membershipPlanRepository } from '../membershipPlan/membershipPlan.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+import { transactionRepository } from '../transaction/transaction.repository.js';
+import { generateInvoicePDF } from '../../utils/invoiceGenerator.js';
+import { generateAgreementPDF } from '../../utils/agreementGenerator.js';
+import { emailService } from '../../utils/emailService.js';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export const membershipController = {    
   getAll: async (req, res) => {
@@ -185,6 +195,83 @@ export const membershipController = {
       if (newMembership.referral_user_member_id) {
         newMembership.referralUserMember = await userRepository.findById(newMembership.referral_user_member_id);
       }
+      
+      // Auto-generate Invoice & Agreement and send via email
+      try {
+        // Create transaction record
+        const transaction = await transactionRepository.createMembershipTransaction({
+          membership: newMembership,
+          membershipPlan: plan,
+          user: newMembership.user,
+          adminName: req.user?.name || 'Admin',
+          adminEmail: req.user?.email || process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
+        });
+        
+        // Generate Invoice PDF
+        const invoiceDir = path.join(__dirname, '../../../uploads/invoices');
+        if (!fs.existsSync(invoiceDir)) {
+          fs.mkdirSync(invoiceDir, { recursive: true });
+        }
+        const invoicePath = path.join(invoiceDir, `invoice_${transaction.invoice_number.replace(/\//g, '_')}_${Date.now()}.pdf`);
+        await generateInvoicePDF(transaction, newMembership.user, invoicePath);
+        
+        // Generate Agreement PDF
+        const agreementDir = path.join(__dirname, '../../../uploads/agreements');
+        if (!fs.existsSync(agreementDir)) {
+          fs.mkdirSync(agreementDir, { recursive: true });
+        }
+        const agreementPath = path.join(agreementDir, `agreement_${transaction.invoice_number.replace(/\//g, '_')}_${Date.now()}.pdf`);
+        await generateAgreementPDF(transaction, newMembership, plan, newMembership.user, agreementPath);
+        
+        // Send to member if email exists
+        if (newMembership.user.email) {
+          await emailService.sendInvoice({
+            email: newMembership.user.email,
+            userName: newMembership.user.name,
+            invoicePath: invoicePath,
+            agreementPath: agreementPath,
+            invoiceNumber: transaction.invoice_number,
+          });
+        }
+        
+        // Send to admin (hardcoded + current logged-in admin)
+        const adminEmails = [
+          process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
+        ];
+        
+        // Add current admin email if exists and different
+        if (req.user?.email && !adminEmails.includes(req.user.email)) {
+          adminEmails.push(req.user.email);
+        }
+        
+        // Send to all admins
+        for (const adminEmail of adminEmails) {
+          await emailService.sendInvoice({
+            email: adminEmail,
+            userName: 'Admin',
+            invoicePath: invoicePath,
+            agreementPath: agreementPath,
+            invoiceNumber: transaction.invoice_number,
+            includeDocx: true, // Admin gets DOCX too (future feature)
+          });
+        }
+        
+        // Clean up files after sending (5 seconds delay)
+        setTimeout(() => {
+          try {
+            if (fs.existsSync(invoicePath)) fs.unlinkSync(invoicePath);
+            if (fs.existsSync(agreementPath)) fs.unlinkSync(agreementPath);
+          } catch (err) {
+            console.error('Error cleaning up files:', err);
+          }
+        }, 5000);
+        
+        console.log('Invoice and Agreement sent successfully');
+      } catch (emailError) {
+        console.error('Error generating/sending invoice:', emailError);
+        // Don't fail the membership creation if email fails
+      }
+      
       return success(res, 'Membership created successfully', newMembership, 201);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);

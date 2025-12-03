@@ -1,4 +1,13 @@
 import { personalTrainerSessionRepository } from './personaltrainersession.repository.js';
+import { transactionRepository } from '../../transaction/transaction.repository.js';
+import { generateInvoicePDF } from '../../../utils/invoiceGenerator.js';
+import { emailService } from '../../../utils/emailService.js';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export const personalTrainerSessionController = {
   getAll: async (req, res) => {
@@ -38,19 +47,23 @@ export const personalTrainerSessionController = {
           data.created_by = user?.name || null;
           data.updated_by = user?.name || null;
 
+          let plan = null;
+          let pt = null;
+          let member = null;
           let planName = '';
           let ptName = '';
           let memberName = '';
+          
           if (data.pt_session_plan_id) {
-            const plan = await import('../ptsessionplan/ptsessionplan.repository.js').then(mod => mod.ptSessionPlanRepository.findById(data.pt_session_plan_id));
+            plan = await import('../ptsessionplan/ptsessionplan.repository.js').then(mod => mod.ptSessionPlanRepository.findById(data.pt_session_plan_id));
             planName = plan?.name || '';
           }
           if (data.user_pt_id) {
-            const pt = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
+            pt = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
             ptName = pt?.name || '';
           }
           if (data.user_member_id) {
-            const member = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
+            member = await import('../user_v1/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
             memberName = member?.name || '';
           }
           data.name = `${planName} - ${ptName}`;
@@ -60,6 +73,70 @@ export const personalTrainerSessionController = {
           data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
 
           const newSession = await personalTrainerSessionRepository.create(data);
+          
+          // Auto-generate Invoice and send via email
+          try {
+            // Create transaction record
+            const transaction = await transactionRepository.createPTSessionTransaction({
+              ptSession: newSession,
+              ptSessionPlan: plan,
+              user: member,
+              trainerUser: pt,
+              adminName: req.user?.name || 'Admin',
+              adminEmail: req.user?.email || process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
+            });
+            
+            // Generate Invoice PDF
+            const invoiceDir = path.join(__dirname, '../../../../uploads/invoices');
+            if (!fs.existsSync(invoiceDir)) {
+              fs.mkdirSync(invoiceDir, { recursive: true });
+            }
+            const invoicePath = path.join(invoiceDir, `invoice_${transaction.invoice_number.replace(/\//g, '_')}_${Date.now()}.pdf`);
+            await generateInvoicePDF(transaction, member, invoicePath);
+            
+            // Send to member if email exists
+            if (member.email) {
+              await emailService.sendInvoice({
+                email: member.email,
+                userName: member.name,
+                invoicePath: invoicePath,
+                invoiceNumber: transaction.invoice_number,
+              });
+            }
+            
+            // Send to admin (hardcoded + current logged-in admin)
+            const adminEmails = [
+              process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
+            ];
+            
+            if (req.user?.email && !adminEmails.includes(req.user.email)) {
+              adminEmails.push(req.user.email);
+            }
+            
+            for (const adminEmail of adminEmails) {
+              await emailService.sendInvoice({
+                email: adminEmail,
+                userName: 'Admin',
+                invoicePath: invoicePath,
+                invoiceNumber: transaction.invoice_number,
+                includeDocx: true,
+              });
+            }
+            
+            // Clean up files after sending
+            setTimeout(() => {
+              try {
+                if (fs.existsSync(invoicePath)) fs.unlinkSync(invoicePath);
+              } catch (err) {
+                console.error('Error cleaning up files:', err);
+              }
+            }, 5000);
+            
+            console.log('PT Session invoice sent successfully');
+          } catch (emailError) {
+            console.error('Error generating/sending invoice:', emailError);
+          }
+          
           res.status(201).json(newSession);
     } catch (err) {
       res.status(500).json({ message: err.message });

@@ -1,11 +1,14 @@
 import express from 'express';
 import { membershipReportController } from './membershipReport.controller.js';
-import { authenticateJWT } from '../../../middlewares/auth.js';
+import { authenticateJWT } from '../../../../middlewares/auth.js';
 
 const router = express.Router();
 
 // Protect all routes with authentication
 router.use(authenticateJWT);
+
+// Get membership data for table display
+router.get('/data', membershipReportController.getData);
 
 // Get membership summary
 router.get('/summary', membershipReportController.getSummary);

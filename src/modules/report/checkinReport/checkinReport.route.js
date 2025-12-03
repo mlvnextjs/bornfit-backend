@@ -1,11 +1,14 @@
 import express from 'express';
 import { checkinReportController } from './checkinReport.controller.js';
-import { authenticateJWT } from '../../../middlewares/auth.js';
+import { authenticateJWT } from '../../../../middlewares/auth.js';
 
 const router = express.Router();
 
 // Protect all routes with authentication
 router.use(authenticateJWT);
+
+// Get checkin data for table display
+router.get('/data', checkinReportController.getData);
 
 // Get summaries (JSON responses)
 router.get('/daily-summary', checkinReportController.getDailySummary);

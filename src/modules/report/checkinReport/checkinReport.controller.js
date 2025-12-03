@@ -1,9 +1,55 @@
 import { checkinReportRepository } from './checkinReport.repository.js';
 import { Parser } from 'json2csv';
 import xlsx from 'xlsx';
-import { success, error } from '../../utils/apiResponse.js';
+import { success, error } from '../../../utils/apiResponse.js';
 
 export const checkinReportController = {
+  // Get checkin data for table display
+  async getData(req, res) {
+    try {
+      const { user_id, start_date, end_date, page = 1, limit = 50 } = req.query;
+      
+      const checkins = await checkinReportRepository.getCheckinReport({
+        user_id,
+        start_date,
+        end_date
+      });
+
+      // Format data untuk tabel
+      const formattedData = checkins.map(c => ({
+        id: c.id,
+        user_id: c.user.qr_code,
+        user_name: c.user.name,
+        email: c.user.email,
+        phone: c.user.phone,
+        role: c.user.role,
+        checkin_time: c.checkin_time,
+        location: c.location,
+        latitude: c.latitude,
+        longitude: c.longitude
+      }));
+
+      // Simple pagination
+      const pageNum = Number(page);
+      const limitNum = Number(limit);
+      const startIndex = (pageNum - 1) * limitNum;
+      const endIndex = startIndex + limitNum;
+      const paginatedData = formattedData.slice(startIndex, endIndex);
+
+      return success(res, 'Checkin data fetched successfully', {
+        data: paginatedData,
+        pagination: {
+          total: formattedData.length,
+          page: pageNum,
+          limit: limitNum,
+          total_pages: Math.ceil(formattedData.length / limitNum)
+        }
+      });
+    } catch (err) {
+      return error(res, err.message, null, 500);
+    }
+  },
+
   // Get daily attendance summary
   async getDailySummary(req, res) {
     try {

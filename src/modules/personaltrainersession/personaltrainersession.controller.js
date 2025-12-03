@@ -2,6 +2,15 @@ import { personalTrainerSessionRepository } from './personaltrainersession.repos
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import { formatTanggal } from '../../utils/format.js';
 import { ptsessionBookingRepository } from '../ptsessionbooking/ptsessionbooking.repository.js';
+import { transactionRepository } from '../transaction/transaction.repository.js';
+import { generateInvoicePDF } from '../../utils/invoiceGenerator.js';
+import { emailService } from '../../utils/emailService.js';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export const personalTrainerSessionController = {
   getAll: async (req, res) => {
@@ -153,6 +162,75 @@ export const personalTrainerSessionController = {
       data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
 
       const newSession = await personalTrainerSessionRepository.create(data);
+      
+      // Auto-generate Invoice and send via email
+      try {
+        // Get full user and trainer data
+        const memberUser = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_member_id));
+        const trainerUser = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.user_pt_id));
+        
+        // Create transaction record
+        const transaction = await transactionRepository.createPTSessionTransaction({
+          ptSession: newSession,
+          ptSessionPlan: plan,
+          user: memberUser,
+          trainerUser: trainerUser,
+          adminName: user?.name || 'Admin',
+          adminEmail: user?.email || process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
+        });
+        
+        // Generate Invoice PDF
+        const invoiceDir = path.join(__dirname, '../../../uploads/invoices');
+        if (!fs.existsSync(invoiceDir)) {
+          fs.mkdirSync(invoiceDir, { recursive: true });
+        }
+        const invoicePath = path.join(invoiceDir, `invoice_${transaction.invoice_number.replace(/\//g, '_')}_${Date.now()}.pdf`);
+        await generateInvoicePDF(transaction, memberUser, invoicePath);
+        
+        // Send to member if email exists
+        if (memberUser.email) {
+          await emailService.sendInvoice({
+            email: memberUser.email,
+            userName: memberUser.name,
+            invoicePath: invoicePath,
+            invoiceNumber: transaction.invoice_number,
+          });
+        }
+        
+        // Send to admin (hardcoded + current logged-in admin)
+        const adminEmails = [
+          process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
+        ];
+        
+        if (user?.email && !adminEmails.includes(user.email)) {
+          adminEmails.push(user.email);
+        }
+        
+        for (const adminEmail of adminEmails) {
+          await emailService.sendInvoice({
+            email: adminEmail,
+            userName: 'Admin',
+            invoicePath: invoicePath,
+            invoiceNumber: transaction.invoice_number,
+            includeDocx: true,
+          });
+        }
+        
+        // Clean up files after sending
+        setTimeout(() => {
+          try {
+            if (fs.existsSync(invoicePath)) fs.unlinkSync(invoicePath);
+          } catch (err) {
+            console.error('Error cleaning up files:', err);
+          }
+        }, 5000);
+        
+        console.log('PT Session Invoice sent successfully');
+      } catch (emailError) {
+        console.error('Error generating/sending PT session invoice:', emailError);
+        // Don't fail the PT session creation if email fails
+      }
+      
       return success(res, 'PT session created successfully', newSession, 201);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);

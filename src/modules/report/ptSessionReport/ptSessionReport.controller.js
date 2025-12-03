@@ -1,0 +1,583 @@
+import { Parser } from 'json2csv';
+import XLSX from 'xlsx';
+import { ptSessionReportRepository } from './ptSessionReport.repository.js';
+
+// Helper function to format datetime to WIB
+const formatToWIB = (date) => {
+  if (!date) return '';
+  const wibDate = new Date(date);
+  return wibDate.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+};
+
+// Helper function to format currency
+const formatCurrency = (amount) => {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0
+  }).format(amount);
+};
+
+export const ptSessionReportController = {
+  // Get PT Session data for table display
+  async getData(req, res) {
+    try {
+      const { start_date, end_date, user_member_id, user_pt_id, pt_session_plan_id, status, page = 1, limit = 50 } = req.query;
+
+      const bookings = await ptSessionReportRepository.getPTSessionBookings({
+        start_date,
+        end_date,
+        user_member_id,
+        user_pt_id,
+        pt_session_plan_id,
+        status
+      });
+
+      // Format data untuk tabel
+      const formattedData = bookings.map(b => ({
+        id: b.id,
+        booking_id: b.id,
+        member_name: b.user_member.name,
+        member_email: b.user_member.email,
+        member_phone: b.user_member.phone,
+        member_qr: b.user_member.qr_code,
+        trainer_name: b.personal_trainer_session.user_pt.name,
+        trainer_email: b.personal_trainer_session.user_pt.email,
+        trainer_qr: b.personal_trainer_session.user_pt.qr_code,
+        plan_name: b.pt_session_plan.name,
+        plan_price: b.pt_session_plan.price,
+        max_sessions: b.pt_session_plan.max_session,
+        minutes_per_session: b.pt_session_plan.minutes_per_session,
+        booking_time: b.booking_time,
+        status: b.status,
+        created_at: b.created_at
+      }));
+
+      // Simple pagination
+      const pageNum = Number(page);
+      const limitNum = Number(limit);
+      const startIndex = (pageNum - 1) * limitNum;
+      const endIndex = startIndex + limitNum;
+      const paginatedData = formattedData.slice(startIndex, endIndex);
+
+      res.json({
+        success: true,
+        message: 'PT session data fetched successfully',
+        data: {
+          data: paginatedData,
+          pagination: {
+            total: formattedData.length,
+            page: pageNum,
+            limit: limitNum,
+            total_pages: Math.ceil(formattedData.length / limitNum)
+          }
+        }
+      });
+    } catch (error) {
+      console.error('Error getting PT session data:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to get PT session data',
+        error: error.message
+      });
+    }
+  },
+
+  // Get PT Session Summary (JSON)
+  async getSummary(req, res) {
+    try {
+      const { start_date, end_date } = req.query;
+
+      const summary = await ptSessionReportRepository.getPTSessionSummary({
+        start_date,
+        end_date
+      });
+
+      res.json({
+        success: true,
+        data: summary
+      });
+    } catch (error) {
+      console.error('Error getting PT session summary:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to get PT session summary',
+        error: error.message
+      });
+    }
+  },
+
+  // Export PT Session Bookings to CSV
+  async exportBookingsCSV(req, res) {
+    try {
+      const { start_date, end_date, user_member_id, user_pt_id, pt_session_plan_id, status } = req.query;
+
+      const bookings = await ptSessionReportRepository.getPTSessionBookings({
+        start_date,
+        end_date,
+        user_member_id,
+        user_pt_id,
+        pt_session_plan_id,
+        status
+      });
+
+      const csvData = bookings.map(b => ({
+        booking_id: b.id,
+        member_name: b.user_member.name,
+        member_email: b.user_member.email,
+        member_phone: b.user_member.phone,
+        member_qr: b.user_member.qr_code,
+        trainer_name: b.personal_trainer_session.user_pt.name,
+        trainer_email: b.personal_trainer_session.user_pt.email,
+        trainer_qr: b.personal_trainer_session.user_pt.qr_code,
+        plan_name: b.pt_session_plan.name,
+        plan_price: b.pt_session_plan.price,
+        max_sessions: b.pt_session_plan.max_session,
+        minutes_per_session: b.pt_session_plan.minutes_per_session,
+        booking_time: formatToWIB(b.booking_time),
+        status: b.status,
+        created_at: formatToWIB(b.created_at)
+      }));
+
+      const fields = ['booking_id', 'member_name', 'member_email', 'member_phone', 'member_qr', 'trainer_name', 'trainer_email', 'trainer_qr', 'plan_name', 'plan_price', 'max_sessions', 'minutes_per_session', 'booking_time', 'status', 'created_at'];
+      const parser = new Parser({ fields });
+      const csv = parser.parse(csvData);
+
+      res.header('Content-Type', 'text/csv');
+      res.attachment(`pt_session_bookings_${new Date().getTime()}.csv`);
+      res.send(csv);
+    } catch (error) {
+      console.error('Error exporting PT session bookings CSV:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to export PT session bookings',
+        error: error.message
+      });
+    }
+  },
+
+  // Export PT Session Bookings to Excel
+  async exportBookingsExcel(req, res) {
+    try {
+      const { start_date, end_date, user_member_id, user_pt_id, pt_session_plan_id, status } = req.query;
+
+      const bookings = await ptSessionReportRepository.getPTSessionBookings({
+        start_date,
+        end_date,
+        user_member_id,
+        user_pt_id,
+        pt_session_plan_id,
+        status
+      });
+
+      const excelData = bookings.map(b => ({
+        'Booking ID': b.id,
+        'Member Name': b.user_member.name,
+        'Member Email': b.user_member.email,
+        'Member Phone': b.user_member.phone,
+        'Member QR': b.user_member.qr_code,
+        'Trainer Name': b.personal_trainer_session.user_pt.name,
+        'Trainer Email': b.personal_trainer_session.user_pt.email,
+        'Trainer QR': b.personal_trainer_session.user_pt.qr_code,
+        'Plan Name': b.pt_session_plan.name,
+        'Plan Price': b.pt_session_plan.price,
+        'Max Sessions': b.pt_session_plan.max_session,
+        'Minutes Per Session': b.pt_session_plan.minutes_per_session,
+        'Booking Time': formatToWIB(b.booking_time),
+        'Status': b.status,
+        'Created At': formatToWIB(b.created_at)
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(excelData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'PT Session Bookings');
+
+      const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+      res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.attachment(`pt_session_bookings_${new Date().getTime()}.xlsx`);
+      res.send(buffer);
+    } catch (error) {
+      console.error('Error exporting PT session bookings Excel:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to export PT session bookings',
+        error: error.message
+      });
+    }
+  },
+
+  // Export PT Session Attendance to CSV
+  async exportAttendanceCSV(req, res) {
+    try {
+      const { start_date, end_date, user_id, ptsession_id } = req.query;
+
+      const attendance = await ptSessionReportRepository.getPTSessionAttendance({
+        start_date,
+        end_date,
+        user_id,
+        ptsession_id
+      });
+
+      const csvData = attendance.map(a => ({
+        checkin_id: a.id,
+        member_name: a.user.name,
+        member_email: a.user.email,
+        member_phone: a.user.phone,
+        member_qr: a.user.qr_code,
+        trainer_name: a.ptsession.user_pt.name,
+        trainer_email: a.ptsession.user_pt.email,
+        session_member_name: a.ptsession.user_member.name,
+        plan_name: a.ptsession.pt_session_plan.name,
+        minutes_per_session: a.ptsession.pt_session_plan.minutes_per_session,
+        checkin_time: formatToWIB(a.checkin_time),
+        latitude: a.latitude,
+        longitude: a.longitude
+      }));
+
+      const fields = ['checkin_id', 'member_name', 'member_email', 'member_phone', 'member_qr', 'trainer_name', 'trainer_email', 'session_member_name', 'plan_name', 'minutes_per_session', 'checkin_time', 'latitude', 'longitude'];
+      const parser = new Parser({ fields });
+      const csv = parser.parse(csvData);
+
+      res.header('Content-Type', 'text/csv');
+      res.attachment(`pt_session_attendance_${new Date().getTime()}.csv`);
+      res.send(csv);
+    } catch (error) {
+      console.error('Error exporting PT session attendance CSV:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to export PT session attendance',
+        error: error.message
+      });
+    }
+  },
+
+  // Export PT Session Attendance to Excel
+  async exportAttendanceExcel(req, res) {
+    try {
+      const { start_date, end_date, user_id, ptsession_id } = req.query;
+
+      const attendance = await ptSessionReportRepository.getPTSessionAttendance({
+        start_date,
+        end_date,
+        user_id,
+        ptsession_id
+      });
+
+      const excelData = attendance.map(a => ({
+        'Checkin ID': a.id,
+        'Member Name': a.user.name,
+        'Member Email': a.user.email,
+        'Member Phone': a.user.phone,
+        'Member QR': a.user.qr_code,
+        'Trainer Name': a.ptsession.user_pt.name,
+        'Trainer Email': a.ptsession.user_pt.email,
+        'Session Member Name': a.ptsession.user_member.name,
+        'Plan Name': a.ptsession.pt_session_plan.name,
+        'Minutes Per Session': a.ptsession.pt_session_plan.minutes_per_session,
+        'Checkin Time': formatToWIB(a.checkin_time),
+        'Latitude': a.latitude,
+        'Longitude': a.longitude
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(excelData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'PT Session Attendance');
+
+      const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+      res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.attachment(`pt_session_attendance_${new Date().getTime()}.xlsx`);
+      res.send(buffer);
+    } catch (error) {
+      console.error('Error exporting PT session attendance Excel:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to export PT session attendance',
+        error: error.message
+      });
+    }
+  },
+
+  // Export PT Sessions to CSV
+  async exportSessionsCSV(req, res) {
+    try {
+      const { start_date, end_date, user_member_id, user_pt_id, pt_session_plan_id, status } = req.query;
+
+      const sessions = await ptSessionReportRepository.getPTSessions({
+        start_date,
+        end_date,
+        user_member_id,
+        user_pt_id,
+        pt_session_plan_id,
+        status
+      });
+
+      const csvData = sessions.map(s => ({
+        session_id: s.id,
+        member_name: s.user_member.name,
+        member_email: s.user_member.email,
+        member_phone: s.user_member.phone,
+        member_qr: s.user_member.qr_code,
+        trainer_name: s.user_pt.name,
+        trainer_email: s.user_pt.email,
+        trainer_qr: s.user_pt.qr_code,
+        plan_name: s.pt_session_plan.name,
+        plan_price: s.pt_session_plan.price,
+        max_sessions: s.pt_session_plan.max_session,
+        minutes_per_session: s.pt_session_plan.minutes_per_session,
+        remaining_session: s.remaining_session,
+        status: s.status,
+        start_date: formatToWIB(s.start_date),
+        end_date: formatToWIB(s.end_date),
+        created_at: formatToWIB(s.created_at)
+      }));
+
+      const fields = ['session_id', 'member_name', 'member_email', 'member_phone', 'member_qr', 'trainer_name', 'trainer_email', 'trainer_qr', 'plan_name', 'plan_price', 'max_sessions', 'minutes_per_session', 'remaining_session', 'status', 'start_date', 'end_date', 'created_at'];
+      const parser = new Parser({ fields });
+      const csv = parser.parse(csvData);
+
+      res.header('Content-Type', 'text/csv');
+      res.attachment(`pt_sessions_${new Date().getTime()}.csv`);
+      res.send(csv);
+    } catch (error) {
+      console.error('Error exporting PT sessions CSV:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to export PT sessions',
+        error: error.message
+      });
+    }
+  },
+
+  // Export PT Sessions to Excel
+  async exportSessionsExcel(req, res) {
+    try {
+      const { start_date, end_date, user_member_id, user_pt_id, pt_session_plan_id, status } = req.query;
+
+      const sessions = await ptSessionReportRepository.getPTSessions({
+        start_date,
+        end_date,
+        user_member_id,
+        user_pt_id,
+        pt_session_plan_id,
+        status
+      });
+
+      const excelData = sessions.map(s => ({
+        'Session ID': s.id,
+        'Member Name': s.user_member.name,
+        'Member Email': s.user_member.email,
+        'Member Phone': s.user_member.phone,
+        'Member QR': s.user_member.qr_code,
+        'Trainer Name': s.user_pt.name,
+        'Trainer Email': s.user_pt.email,
+        'Trainer QR': s.user_pt.qr_code,
+        'Plan Name': s.pt_session_plan.name,
+        'Plan Price': s.pt_session_plan.price,
+        'Max Sessions': s.pt_session_plan.max_session,
+        'Minutes Per Session': s.pt_session_plan.minutes_per_session,
+        'Remaining Sessions': s.remaining_session,
+        'Status': s.status,
+        'Start Date': formatToWIB(s.start_date),
+        'End Date': formatToWIB(s.end_date),
+        'Created At': formatToWIB(s.created_at)
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(excelData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'PT Sessions');
+
+      const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+      res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.attachment(`pt_sessions_${new Date().getTime()}.xlsx`);
+      res.send(buffer);
+    } catch (error) {
+      console.error('Error exporting PT sessions Excel:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to export PT sessions',
+        error: error.message
+      });
+    }
+  },
+
+  // Export Trainer Performance to CSV
+  async exportTrainerPerformanceCSV(req, res) {
+    try {
+      const { start_date, end_date, user_pt_id } = req.query;
+
+      const performance = await ptSessionReportRepository.getTrainerPerformance({
+        start_date,
+        end_date,
+        user_pt_id
+      });
+
+      const csvData = [];
+      
+      performance.forEach(p => {
+        p.session_breakdown.forEach(sb => {
+          csvData.push({
+            trainer_id: p.trainer_id,
+            trainer_name: p.trainer_name,
+            trainer_email: p.trainer_email,
+            total_completed_sessions: p.total_completed_sessions,
+            total_unique_members: p.total_unique_members,
+            plan_name: sb.plan_name,
+            sessions_for_plan: sb.sessions
+          });
+        });
+      });
+
+      const fields = ['trainer_id', 'trainer_name', 'trainer_email', 'total_completed_sessions', 'total_unique_members', 'plan_name', 'sessions_for_plan'];
+      const parser = new Parser({ fields });
+      const csv = parser.parse(csvData);
+
+      res.header('Content-Type', 'text/csv');
+      res.attachment(`trainer_performance_${new Date().getTime()}.csv`);
+      res.send(csv);
+    } catch (error) {
+      console.error('Error exporting trainer performance CSV:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to export trainer performance',
+        error: error.message
+      });
+    }
+  },
+
+  // Export Trainer Performance to Excel
+  async exportTrainerPerformanceExcel(req, res) {
+    try {
+      const { start_date, end_date, user_pt_id } = req.query;
+
+      const performance = await ptSessionReportRepository.getTrainerPerformance({
+        start_date,
+        end_date,
+        user_pt_id
+      });
+
+      const excelData = [];
+      
+      performance.forEach(p => {
+        p.session_breakdown.forEach(sb => {
+          excelData.push({
+            'Trainer ID': p.trainer_id,
+            'Trainer Name': p.trainer_name,
+            'Trainer Email': p.trainer_email,
+            'Total Completed Sessions': p.total_completed_sessions,
+            'Total Unique Members': p.total_unique_members,
+            'Plan Name': sb.plan_name,
+            'Sessions for Plan': sb.sessions
+          });
+        });
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(excelData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Trainer Performance');
+
+      const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+      res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.attachment(`trainer_performance_${new Date().getTime()}.xlsx`);
+      res.send(buffer);
+    } catch (error) {
+      console.error('Error exporting trainer performance Excel:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to export trainer performance',
+        error: error.message
+      });
+    }
+  },
+
+  // Export PT Session Revenue to CSV
+  async exportRevenueCSV(req, res) {
+    try {
+      const { start_date, end_date, pt_session_plan_id } = req.query;
+
+      const sessions = await ptSessionReportRepository.getPTSessionRevenue({
+        start_date,
+        end_date,
+        pt_session_plan_id
+      });
+
+      const csvData = sessions.map(s => ({
+        session_id: s.id,
+        member_name: s.user_member.name,
+        member_email: s.user_member.email,
+        member_qr: s.user_member.qr_code,
+        trainer_name: s.user_pt.name,
+        trainer_email: s.user_pt.email,
+        trainer_qr: s.user_pt.qr_code,
+        plan_name: s.pt_session_plan.name,
+        price: s.pt_session_plan.price,
+        max_sessions: s.pt_session_plan.max_session,
+        status: s.status,
+        created_at: formatToWIB(s.created_at)
+      }));
+
+      const fields = ['session_id', 'member_name', 'member_email', 'member_qr', 'trainer_name', 'trainer_email', 'trainer_qr', 'plan_name', 'price', 'max_sessions', 'status', 'created_at'];
+      const parser = new Parser({ fields });
+      const csv = parser.parse(csvData);
+
+      res.header('Content-Type', 'text/csv');
+      res.attachment(`pt_session_revenue_${new Date().getTime()}.csv`);
+      res.send(csv);
+    } catch (error) {
+      console.error('Error exporting PT session revenue CSV:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to export PT session revenue',
+        error: error.message
+      });
+    }
+  },
+
+  // Export PT Session Revenue to Excel
+  async exportRevenueExcel(req, res) {
+    try {
+      const { start_date, end_date, pt_session_plan_id } = req.query;
+
+      const sessions = await ptSessionReportRepository.getPTSessionRevenue({
+        start_date,
+        end_date,
+        pt_session_plan_id
+      });
+
+      const excelData = sessions.map(s => ({
+        'Session ID': s.id,
+        'Member Name': s.user_member.name,
+        'Member Email': s.user_member.email,
+        'Member QR': s.user_member.qr_code,
+        'Trainer Name': s.user_pt.name,
+        'Trainer Email': s.user_pt.email,
+        'Trainer QR': s.user_pt.qr_code,
+        'Plan Name': s.pt_session_plan.name,
+        'Price': s.pt_session_plan.price,
+        'Max Sessions': s.pt_session_plan.max_session,
+        'Status': s.status,
+        'Created At': formatToWIB(s.created_at)
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(excelData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'PT Session Revenue');
+
+      const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+      res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.attachment(`pt_session_revenue_${new Date().getTime()}.xlsx`);
+      res.send(buffer);
+    } catch (error) {
+      console.error('Error exporting PT session revenue Excel:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to export PT session revenue',
+        error: error.message
+      });
+    }
+  }
+};
