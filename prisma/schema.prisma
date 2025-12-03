@@ -48,6 +48,7 @@ model User {
   transfersTo MembershipTransfer[] @relation("TransferToUser")
   
   transactions Transaction[]
+  staffSchedules StaffSchedule[] @relation("StaffSchedules")
   @@map("user")
 }
 
@@ -274,6 +275,13 @@ model Class {
   class_type              String   // Membership Only, Free, Both
   total_manual_checkin    Int      @default(0)
   notes                   String?
+  is_recurring            Boolean  @default(false)
+  recurrence_days         String?  // JSON array: ["monday","wednesday","friday"]
+  recurrence_start_time   String?  // HH:mm format
+  recurrence_end_time     String?  // HH:mm format
+  valid_from              DateTime? // recurring start date
+  valid_until             DateTime? // recurring end date
+  parent_class_id         Int?     // jika ini generated dari recurring
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
@@ -316,6 +324,29 @@ model ClassAttendance {
   class                   Class    @relation(fields: [class_id], references: [id])
   member                  User     @relation(fields: [member_id], references: [id])
   @@map("class_attendance")
+}
+
+model StaffSchedule {
+  id                      Int      @id @default(autoincrement())
+  staff_id                Int
+  schedule_date           DateTime // tanggal jadwal
+  start_time              DateTime // waktu mulai
+  end_time                DateTime // waktu selesai
+  schedule_type           String   // class, pt_session, available, unavailable, break
+  related_class_id        Int?     // jika schedule_type = class
+  related_pt_session_id   Int?     // jika schedule_type = pt_session
+  title                   String?  // judul schedule untuk display
+  notes                   String?
+  status                  String   @default("scheduled") // scheduled, completed, cancelled
+  is_recurring            Boolean  @default(false)
+  recurrence_pattern      String?  // daily, weekly, monthly (untuk future enhancement)
+  created_at              DateTime @default(now())
+  created_by              String?
+  updated_at              DateTime @default(now())
+  updated_by              String?
+  
+  staff                   User     @relation("StaffSchedules", fields: [staff_id], references: [id])
+  @@map("staff_schedule")
 }
 
 model MembershipFreeze {

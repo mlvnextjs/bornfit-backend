@@ -44,34 +44,54 @@ export const classController = {
 			const user = req.user;
 			data.created_by = user?.name || null;
 			data.updated_by = user?.name || null;
+			
 			let planName = '';
 			let ptName = '';
 			let minutes_per_session = 0;
+			
 			if (data.event_plan_id) {
 				const plan = await import('../eventplan/eventplan.repository.js').then(mod => mod.eventPlanRepository.findById(data.event_plan_id));
 				planName = plan?.name || '';
 				minutes_per_session = plan?.minutes_per_session || 0;
 			}
+			
 			if (data.instructor_id) {
 				const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.instructor_id));
 				ptName = pt?.name || '';
 			}
-			// Hitung end_time otomatis jika start_time dan minutes_per_session tersedia
-			if (data.start_time && minutes_per_session > 0) {
-				const startDate = new Date(data.start_time);
-				data.end_time = new Date(startDate.getTime() + minutes_per_session * 60000);
+
+			// Handle recurring vs single class
+			if (data.is_recurring) {
+				// For recurring: validate required fields
+				if (!data.recurrence_days || !data.recurrence_start_time || !data.recurrence_end_time || !data.valid_from || !data.valid_until) {
+					return error(res, 'Recurring class requires: recurrence_days, recurrence_start_time, recurrence_end_time, valid_from, valid_until', null, 400);
+				}
+				
+				// Convert dates
+				data.valid_from = new Date(data.valid_from);
+				data.valid_until = new Date(data.valid_until);
+				data.class_date = new Date(data.valid_from);
+				
+				// Name for recurring class
+				data.name = `${planName} - ${ptName} (Recurring)`;
+			} else {
+				// Single class: calculate end_time
+				if (data.start_time && minutes_per_session > 0) {
+					const startDate = new Date(data.start_time);
+					data.end_time = new Date(startDate.getTime() + minutes_per_session * 60000);
+				}
+
+				const minus7Hours = (date) => new Date(date.getTime() - 7 * 60 * 60 * 1000);
+				const start_time_minus7 = minus7Hours(new Date(data.start_time));
+				const end_time_minus7 = minus7Hours(new Date(data.end_time));
+				data.name = `${planName} - ${ptName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
 			}
 
-			const minus7Hours = (date) => new Date(date.getTime() - 7 * 60 * 60 * 1000);
-			// data.start_time = minus7Hours(new Date(data.start_time));
-			// data.end_time = minus7Hours(new Date(data.end_time));
-			const start_time_minus7 = minus7Hours(new Date(data.start_time));
-			const end_time_minus7 = minus7Hours(new Date(data.end_time));
-			data.name = `${planName} - ${ptName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
 			const createData = {
 				...data,
-				total_manual_checkin: data.total_manual_checkin ?? 0
+				total_manual_checkin: data.total_manual_checkin ?? 0,
 			};
+			
 			const newClass = await classRepository.create(createData);
 			return success(res, 'Class created successfully', newClass, 201);
 		} catch (err) {
@@ -82,31 +102,48 @@ export const classController = {
 		try {
 			const user = req.user;
 			const data = { ...req.body, updated_by: user?.name || null };
-			// Hitung end_time otomatis jika start_time diubah dan ada event_plan
-			if (data.start_time && data.event_plan_id) {
-				const eventPlan = await import('../eventplan/eventplan.repository.js').then(mod => mod.eventPlanRepository.findById(data.event_plan_id));
-				if (eventPlan && eventPlan.minutes_per_session) {
-					const startDate = new Date(data.start_time);
-					data.end_time = new Date(startDate.getTime() + eventPlan.minutes_per_session * 60000);
-				}
-			}
-
+			
 			let planName = '';
 			let ptName = '';
 			let minutes_per_session = 0;
+			
 			if (data.event_plan_id) {
 				const plan = await import('../eventplan/eventplan.repository.js').then(mod => mod.eventPlanRepository.findById(data.event_plan_id));
 				planName = plan?.name || '';
 				minutes_per_session = plan?.minutes_per_session || 0;
 			}
+			
 			if (data.instructor_id) {
 				const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.instructor_id));
 				ptName = pt?.name || '';
 			}
-			const minus7Hours = (date) => new Date(date.getTime() - 7 * 60 * 60 * 1000);
-			const start_time_minus7 = minus7Hours(new Date(data.start_time));
-			const end_time_minus7 = minus7Hours(new Date(data.end_time));
-			data.name = `${planName} - ${ptName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
+
+			// Handle recurring vs single class
+			if (data.is_recurring) {
+				// For recurring: validate required fields
+				if (!data.recurrence_days || !data.recurrence_start_time || !data.recurrence_end_time || !data.valid_from || !data.valid_until) {
+					return error(res, 'Recurring class requires: recurrence_days, recurrence_start_time, recurrence_end_time, valid_from, valid_until', null, 400);
+				}
+				
+				// Convert dates
+				data.valid_from = new Date(data.valid_from);
+				data.valid_until = new Date(data.valid_until);
+				data.class_date = new Date(data.valid_from);
+				
+				// Name for recurring class
+				data.name = `${planName} - ${ptName} (Recurring)`;
+			} else {
+				// Single class: calculate end_time
+				if (data.start_time && minutes_per_session > 0) {
+					const startDate = new Date(data.start_time);
+					data.end_time = new Date(startDate.getTime() + minutes_per_session * 60000);
+				}
+
+				const minus7Hours = (date) => new Date(date.getTime() - 7 * 60 * 60 * 1000);
+				const start_time_minus7 = minus7Hours(new Date(data.start_time));
+				const end_time_minus7 = minus7Hours(new Date(data.end_time));
+				data.name = `${planName} - ${ptName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
+			}
 			
 			const updated = await classRepository.update(req.params.id, data);
 			return success(res, 'Class updated successfully', updated);
@@ -118,6 +155,48 @@ export const classController = {
 		try {
 			await classRepository.delete(req.params.id);
 			return success(res, 'Class deleted', null);
+		} catch (err) {
+			return error(res, cleanPrismaError(err), null, 500);
+		}
+	},
+
+	/**
+	 * Get classes by date range (for schedule view)
+	 */
+	getByDateRange: async (req, res) => {
+		try {
+			const { start_date, end_date } = req.query;
+			
+			if (!start_date || !end_date) {
+				return error(res, 'start_date and end_date are required', null, 400);
+			}
+			
+			const filters = {
+				instructor_id: req.query.instructor_id,
+				class_type: req.query.class_type,
+				event_plan_id: req.query.event_plan_id,
+			};
+			
+			const classes = await classRepository.findByDateRange(start_date, end_date, filters);
+			
+			return success(res, 'Classes fetched by date range', classes);
+		} catch (err) {
+			return error(res, cleanPrismaError(err), null, 500);
+		}
+	},
+
+	/**
+	 * Get class by ID with detailed info (for detail page)
+	 */
+	getByIdWithDetails: async (req, res) => {
+		try {
+			const kelas = await classRepository.findByIdWithDetails(req.params.id);
+			
+			if (!kelas) {
+				return error(res, 'Class not found', null, 404);
+			}
+			
+			return success(res, 'Class details fetched', kelas);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);
 		}

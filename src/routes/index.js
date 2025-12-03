@@ -24,6 +24,7 @@ import eventPlanRoutes from '../modules/eventplan/eventplan.route.js';
 import ratingRoutes from '../modules/rating/rating.route.js';
 import reportRoutes from '../modules/report/report.route.js';
 import transactionRoutes from '../modules/transaction/transaction.route.js';
+import staffScheduleRoutes from '../modules/staffschedule/staffschedule.route.js';
 import webhookRoutes from './webhook.route.js';
 
 import userV1Routes from '../modules/v1/user_v1/user.route.js';
@@ -68,6 +69,7 @@ router.use('/eventplans', eventPlanRoutes);
 router.use('/ratings', ratingRoutes);
 router.use('/reports', reportRoutes);
 router.use('/transactions', transactionRoutes);
+router.use('/staff-schedules', staffScheduleRoutes);
 
 router.use('/webhook', webhookRoutes);
 

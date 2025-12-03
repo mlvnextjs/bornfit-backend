@@ -1,5 +1,84 @@
 import prisma from '../../config/database.js';
 
+/**
+ * Generate recurring class instances based on pattern
+ */
+const generateRecurringClasses = async (parentData) => {
+	const {
+		event_plan_id,
+		instructor_id,
+		name,
+		class_type,
+		notes,
+		recurrence_days,
+		recurrence_start_time,
+		recurrence_end_time,
+		valid_from,
+		valid_until,
+		created_by,
+	} = parentData;
+
+	// Parse recurrence_days (e.g., ["monday","wednesday","friday"])
+	const days = JSON.parse(recurrence_days);
+	const dayMap = {
+		sunday: 0,
+		monday: 1,
+		tuesday: 2,
+		wednesday: 3,
+		thursday: 4,
+		friday: 5,
+		saturday: 6,
+	};
+
+	const startDate = new Date(valid_from);
+	const endDate = new Date(valid_until);
+	const classInstances = [];
+
+	// Iterate through date range
+	let currentDate = new Date(startDate);
+	while (currentDate <= endDate) {
+		const dayName = Object.keys(dayMap).find(
+			(key) => dayMap[key] === currentDate.getDay()
+		);
+
+		// If this day is in recurrence pattern
+		if (days.includes(dayName)) {
+			// Build datetime for start_time and end_time
+			const [startHour, startMinute] = recurrence_start_time.split(':');
+			const [endHour, endMinute] = recurrence_end_time.split(':');
+
+			const classDate = new Date(currentDate);
+			classDate.setHours(0, 0, 0, 0);
+
+			const startTime = new Date(currentDate);
+			startTime.setHours(parseInt(startHour), parseInt(startMinute), 0, 0);
+
+			const endTime = new Date(currentDate);
+			endTime.setHours(parseInt(endHour), parseInt(endMinute), 0, 0);
+
+			classInstances.push({
+				event_plan_id,
+				instructor_id,
+				name,
+				class_date: classDate,
+				start_time: startTime,
+				end_time: endTime,
+				class_type,
+				notes,
+				is_recurring: false, // child classes are not recurring themselves
+				created_by,
+				created_at: new Date(),
+				updated_at: new Date(),
+			});
+		}
+
+		// Move to next day
+		currentDate.setDate(currentDate.getDate() + 1);
+	}
+
+	return classInstances;
+};
+
 export const classRepository = {
 		findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
 			const skip = (page - 1) * limit;
@@ -70,15 +149,112 @@ export const classRepository = {
 	},
 
 	create: async (data) => {
-		return await prisma.class.create({ data });
+		// If recurring, create parent + generate child classes
+		if (data.is_recurring) {
+			// Create parent class (template)
+			const parentClass = await prisma.class.create({
+				data: {
+					...data,
+					class_date: new Date(data.valid_from), // use valid_from as class_date
+					start_time: new Date(data.valid_from), // will be overridden by recurrence pattern
+					end_time: new Date(data.valid_from),
+				},
+			});
+
+			// Generate child classes
+			const childClasses = await generateRecurringClasses({
+				...data,
+				parent_class_id: parentClass.id,
+			});
+
+			// Bulk insert child classes
+			if (childClasses.length > 0) {
+				await prisma.class.createMany({
+					data: childClasses.map(cls => ({
+						...cls,
+						parent_class_id: parentClass.id,
+					})),
+				});
+			}
+
+			return parentClass;
+		} else {
+			// Regular single class
+			return await prisma.class.create({ data });
+		}
 	},
 
 	update: async (id, data) => {
-		return await prisma.class.update({ where: { id: Number(id) }, data });
+		const existingClass = await prisma.class.findUnique({
+			where: { id: Number(id) },
+		});
+
+		if (!existingClass) {
+			throw new Error('Class not found');
+		}
+
+		// If updating a recurring parent class
+		if (existingClass.is_recurring && data.is_recurring) {
+			// Delete old child classes
+			await prisma.class.deleteMany({
+				where: { parent_class_id: Number(id) },
+			});
+
+			// Update parent
+			const updatedParent = await prisma.class.update({
+				where: { id: Number(id) },
+				data: {
+					...data,
+					class_date: new Date(data.valid_from),
+					start_time: new Date(data.valid_from),
+					end_time: new Date(data.valid_from),
+				},
+			});
+
+			// Regenerate child classes
+			const childClasses = await generateRecurringClasses({
+				...data,
+				parent_class_id: updatedParent.id,
+			});
+
+			if (childClasses.length > 0) {
+				await prisma.class.createMany({
+					data: childClasses.map(cls => ({
+						...cls,
+						parent_class_id: updatedParent.id,
+					})),
+				});
+			}
+
+			return updatedParent;
+		} else {
+			// Regular update
+			return await prisma.class.update({
+				where: { id: Number(id) },
+				data,
+			});
+		}
 	},
 
 	delete: async (id) => {
-		return await prisma.class.delete({ where: { id: Number(id) } });
+		const existingClass = await prisma.class.findUnique({
+			where: { id: Number(id) },
+		});
+
+		if (!existingClass) {
+			throw new Error('Class not found');
+		}
+
+		// If deleting a recurring parent, also delete children
+		if (existingClass.is_recurring) {
+			await prisma.class.deleteMany({
+				where: { parent_class_id: Number(id) },
+			});
+		}
+
+		return await prisma.class.delete({
+			where: { id: Number(id) },
+		});
 	},
 
 	findAllPaginated: async ({ page = 1, limit = 10 }) => {
@@ -102,5 +278,126 @@ export const classRepository = {
 			hasNext: skip + classes.length < total,
 			hasPrev: page > 1
 		};
-	}
+	},
+
+	/**
+	 * Find classes by date range (for schedule view)
+	 */
+	findByDateRange: async (startDate, endDate, filters = {}) => {
+		const where = {
+			class_date: {
+				gte: new Date(startDate),
+				lte: new Date(endDate),
+			},
+		};
+		
+		if (filters.instructor_id) {
+			where.instructor_id = Number(filters.instructor_id);
+		}
+		
+		if (filters.class_type) {
+			where.class_type = filters.class_type;
+		}
+		
+		if (filters.event_plan_id) {
+			where.event_plan_id = Number(filters.event_plan_id);
+		}
+		
+		const classes = await prisma.class.findMany({
+			where,
+			include: {
+				event_plan: true,
+				instructor: {
+					select: {
+						id: true,
+						name: true,
+						email: true,
+						photo: true,
+						role: true,
+					},
+				},
+				attendances: {
+					where: {
+						status: {
+							in: ['Booked', 'Checked-in'],
+						},
+					},
+					include: {
+						member: {
+							select: {
+								id: true,
+								name: true,
+								email: true,
+								photo: true,
+							},
+						},
+					},
+				},
+			},
+			orderBy: [
+				{ class_date: 'asc' },
+				{ start_time: 'asc' },
+			],
+		});
+		
+		// Add calculated fields
+		return classes.map(cls => ({
+			...cls,
+			total_attendances: cls.attendances.length,
+			available_slots: cls.event_plan.max_visitor - cls.attendances.length,
+			is_full: cls.attendances.length >= cls.event_plan.max_visitor,
+		}));
+	},
+
+	/**
+	 * Find class by ID with detailed info
+	 */
+	findByIdWithDetails: async (id) => {
+		const cls = await prisma.class.findUnique({
+			where: { id: Number(id) },
+			include: {
+				event_plan: true,
+				instructor: {
+					select: {
+						id: true,
+						name: true,
+						email: true,
+						photo: true,
+						role: true,
+					},
+				},
+				attendances: {
+					include: {
+						member: {
+							select: {
+								id: true,
+								name: true,
+								email: true,
+								photo: true,
+								phone: true,
+							},
+						},
+					},
+					orderBy: {
+						created_at: 'asc',
+					},
+				},
+			},
+		});
+		
+		if (!cls) return null;
+		
+		// Add calculated fields
+		return {
+			...cls,
+			total_attendances: cls.attendances.length,
+			available_slots: cls.event_plan.max_visitor - cls.attendances.length,
+			is_full: cls.attendances.length >= cls.event_plan.max_visitor,
+			attendances_by_status: {
+				booked: cls.attendances.filter(a => a.status === 'Booked').length,
+				checked_in: cls.attendances.filter(a => a.status === 'Checked-in').length,
+				cancelled: cls.attendances.filter(a => a.status === 'Cancelled').length,
+			},
+		};
+	},
 };
