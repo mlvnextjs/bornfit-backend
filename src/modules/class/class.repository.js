@@ -80,14 +80,27 @@ const generateRecurringClasses = async (parentData) => {
 };
 
 export const classRepository = {
-		findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
+		findBySearchPaginated: async (search, { page = 1, limit = 10, scheduleType = 'all' }) => {
 			const skip = (page - 1) * limit;
+			
+			// Build where clause with search + scheduleType filter
 			const where = {
 				OR: [
 					{ notes: { contains: search, mode: 'insensitive' } },
 					{ class_type: { contains: search, mode: 'insensitive' } }
 				]
 			};
+			
+			// Add scheduleType filter
+			if (scheduleType === 'recurring_patterns') {
+				where.is_recurring = true;
+			} else if (scheduleType === 'instances') {
+				where.parent_class_id = { not: null };
+			} else if (scheduleType === 'single') {
+				where.is_recurring = false;
+				where.parent_class_id = null;
+			}
+			
 			const classes = await prisma.class.findMany({
 				where,
 				skip,
@@ -138,7 +151,7 @@ export const classRepository = {
 	},
 
 	findById: async (id) => {
-		return await prisma.class.findUnique({
+		const classData = await prisma.class.findUnique({
 			where: { id: Number(id) },
 			include: {
 				event_plan: true,
@@ -146,6 +159,19 @@ export const classRepository = {
 				attendances: true
 			}
 		});
+		
+		// If this is a recurring parent, count generated children
+		if (classData && classData.is_recurring) {
+			const childCount = await prisma.class.count({
+				where: { parent_class_id: Number(id) },
+			});
+			return {
+				...classData,
+				generated_instances: childCount,
+			};
+		}
+		
+		return classData;
 	},
 
 	create: async (data) => {
@@ -257,9 +283,23 @@ export const classRepository = {
 		});
 	},
 
-	findAllPaginated: async ({ page = 1, limit = 10 }) => {
+	findAllPaginated: async ({ page = 1, limit = 10, scheduleType = 'all' }) => {
 		const skip = (page - 1) * limit;
+		
+		// Build where clause based on scheduleType filter
+		let where = {};
+		if (scheduleType === 'recurring_patterns') {
+			where.is_recurring = true;
+		} else if (scheduleType === 'instances') {
+			where.parent_class_id = { not: null };
+		} else if (scheduleType === 'single') {
+			where.is_recurring = false;
+			where.parent_class_id = null;
+		}
+		// 'all' = no filter, empty where
+		
 		const classes = await prisma.class.findMany({
+			where,
 			skip,
 			take: limit,
 			include: {
@@ -269,7 +309,7 @@ export const classRepository = {
 			},
 			orderBy: { created_at: 'desc' }
 		});
-		const total = await prisma.class.count();
+		const total = await prisma.class.count({ where });
 		return {
 			classes,
 			total,
@@ -289,6 +329,8 @@ export const classRepository = {
 				gte: new Date(startDate),
 				lte: new Date(endDate),
 			},
+			// Exclude recurring parent classes (only show actual class instances)
+			is_recurring: false,
 		};
 		
 		if (filters.instructor_id) {

@@ -8,11 +8,12 @@ export const classController = {
 			const page = parseInt(req.query.page) || 1;
 			const limit = parseInt(req.query.limit) || 10;
 			const search = req.query.search;
+			const scheduleType = req.query.scheduleType || 'all';
 			let result;
 			if (search) {
-				result = await classRepository.findBySearchPaginated(search, { page, limit });
+				result = await classRepository.findBySearchPaginated(search, { page, limit, scheduleType });
 			} else {
-				result = await classRepository.findAllPaginated({ page, limit });
+				result = await classRepository.findAllPaginated({ page, limit, scheduleType });
 			}
 			return success(res, 'Classes paginated fetched', result);
 		} catch (err) {
@@ -23,7 +24,15 @@ export const classController = {
 		try {
 			const page = parseInt(req.query.page) || 1;
 			const limit = parseInt(req.query.limit) || 10;
-			const result = await classRepository.findAllPaginated({ page, limit });
+			const scheduleType = req.query.scheduleType || 'all';
+			// const result = await classRepository.findAllPaginated({ page, limit, scheduleType });
+			const search = req.query.search;
+			let result;
+			if (search) {
+				result = await classRepository.findBySearchPaginated(search, { page, limit, scheduleType });
+			} else {
+				result = await classRepository.findAllPaginated({ page, limit, scheduleType });
+			}
 			return success(res, 'Classes paginated fetched', result);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);
