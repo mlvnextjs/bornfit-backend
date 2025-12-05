@@ -21,13 +21,25 @@ export const ptSessionPlanRepository = {
 
   findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
     const skip = (page - 1) * limit;
+    // 1. Cek apakah input adalah angka valid
+    const searchAsNumber = Number(search);
+    const isNumber = !isNaN(searchAsNumber);
+
+    // 2. Mulai buat kondisi OR dasar (pencarian teks)
+    const orConditions = [
+        { name: { contains: search, mode: 'insensitive' } }
+    ];
+
+    // 3. Jika input adalah angka, baru tambahkan pencarian ke kolom angka
+    if (isNumber) {
+        orConditions.push({ duration: { equals: searchAsNumber } });
+        orConditions.push({ price: { equals: searchAsNumber } });
+    }
+
+    // 4. Masukkan ke dalam where clause
     const where = {
-      is_deleted: false,
-      OR: [
-        { name: { contains: search, mode: 'insensitive' } },
-        { duration: { equals: Number(search) } },
-        { price: { equals: Number(search) } }
-      ]
+        is_deleted: false,
+        OR: orConditions
     };
     const plans = await prisma.pTSessionPlan.findMany({
       where,
