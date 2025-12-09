@@ -15,11 +15,25 @@ export const userRepository = {
       });
     },
   findByFilter: async (filter = {}) => {
-    const where = {};
-    if (filter.role) where.role = filter.role;
-      if (filter.exclude_role) where.NOT = { role: filter.exclude_role };
-    // Bisa ditambah filter lain di sini
-    return await prisma.user.findMany({ where: {is_deleted: false}, orderBy: { created_at: 'desc' } });
+    const where = {
+      is_deleted: false,
+    };
+    
+    if (filter.role) {
+      where.role = filter.role;
+    }
+
+    if (filter.exclude_role) {
+      const list = Array.isArray(filter.exclude_role)
+        ? filter.exclude_role
+        : [filter.exclude_role];
+
+      where.NOT = {
+        role: { in: list }
+      };
+    }
+
+    return await prisma.user.findMany({ where, orderBy: { created_at: 'desc' } });
   },
   findByQrCode: async (qr_code) => {
       return await prisma.user.findFirst({ where: { qr_code } });

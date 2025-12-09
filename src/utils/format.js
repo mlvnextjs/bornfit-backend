@@ -18,3 +18,9 @@ export const formatTanggalWaktu = (date) => {
     hour12: false // supaya 24 jam
   }).format(date);
 };
+
+export const add7HoursToISO = (isoStr) => {
+    const date = new Date(isoStr);
+    date.setHours(date.getHours() + 7);
+    return date.toISOString();
+}

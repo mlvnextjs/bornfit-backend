@@ -88,5 +88,42 @@ export const classAttendanceRepository = {
 			hasNext: skip + attendances.length < total,
 			hasPrev: page > 1
 		};
-	}
+	},
+
+	findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
+      const skip = (page - 1) * limit;
+      const where = {
+        OR: [
+          { status: { contains: search, mode: 'insensitive' } },
+          { member: { name: { contains: search, mode: 'insensitive' } } },
+          { class: { name: { contains: search, mode: 'insensitive' } } },
+          { class: { event_plan: { name: { contains: search, mode: 'insensitive' } } } },
+          { class: { instructor: { name: { contains: search, mode: 'insensitive' } } } },
+        ]
+      };
+      const attendances = await prisma.classAttendance.findMany({
+        where,
+        skip,
+        take: limit,
+        include: {
+			class: {
+				include: {
+					event_plan: true,
+					instructor: true
+				}
+			},
+			member: true
+		},
+        orderBy: { created_at: 'desc' }
+      });
+      const total = await prisma.classAttendance.count({ where });
+      return {
+        attendances,
+        total,
+        page,
+        limit,
+        hasNext: skip + attendances.length < total,
+        hasPrev: page > 1
+      };
+    },
 };

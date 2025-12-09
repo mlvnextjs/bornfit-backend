@@ -282,6 +282,9 @@ export async function getAllStaffMembers() {
  * Returns all schedules in unified format for calendar view
  */
 export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
+  // Parse as UTC to avoid timezone conversion
+  const start = new Date(startDate + 'T00:00:00.000Z');
+  const end = new Date(endDate + 'T23:59:59.999Z');
   const where = {};
   
   if (staffIds && Array.isArray(staffIds) && staffIds.length > 0) {
@@ -294,9 +297,9 @@ export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
   const manualSchedules = await prisma.staffSchedule.findMany({
     where: {
       ...where,
-      schedule_date: {
-        gte: new Date(startDate),
-        lte: new Date(endDate),
+      start_time: {
+        gte: start,
+        lte: end,
       },
     },
     include: {
@@ -315,8 +318,8 @@ export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
   // 2. Get PT Session Bookings
   const ptBookingWhere = {
     booking_time: {
-      gte: new Date(startDate),
-      lte: new Date(endDate),
+      gte: start,
+      lte: end,
     },
     status: {
       not: 'cancelled',
@@ -358,9 +361,9 @@ export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
 
   // 3. Get Class Sessions
   const classWhere = {
-    class_date: {
-      gte: new Date(startDate),
-      lte: new Date(endDate),
+    start_time: {
+      gte: start,
+      lte: end,
     },
   };
   

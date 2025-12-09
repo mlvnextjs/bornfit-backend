@@ -1,6 +1,6 @@
 import { classRepository } from './class.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
-import { formatTanggalWaktu } from '../../utils/format.js';
+import { add7HoursToISO, formatTanggalWaktu } from '../../utils/format.js';
 
 export const classController = {
 	getAll: async (req, res) => {
@@ -80,7 +80,7 @@ export const classController = {
 				data.valid_from = new Date(data.valid_from);
 				data.valid_until = new Date(data.valid_until);
 				data.class_date = new Date(data.valid_from);
-				
+
 				// Name for recurring class
 				data.name = `${planName} - ${ptName} (Recurring)`;
 			} else {
@@ -93,6 +93,10 @@ export const classController = {
 				const minus7Hours = (date) => new Date(date.getTime() - 7 * 60 * 60 * 1000);
 				const start_time_minus7 = minus7Hours(new Date(data.start_time));
 				const end_time_minus7 = minus7Hours(new Date(data.end_time));
+			
+				data.start_time = add7HoursToISO(data.start_time);
+				data.end_time = add7HoursToISO(data.end_time);
+				
 				data.name = `${planName} - ${ptName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
 			}
 

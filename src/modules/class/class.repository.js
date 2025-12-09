@@ -52,9 +52,11 @@ const generateRecurringClasses = async (parentData) => {
 
 			const startTime = new Date(currentDate);
 			startTime.setHours(parseInt(startHour), parseInt(startMinute), 0, 0);
+			startTime.setHours(startTime.getHours() + 7); // <-- Tambah 7
 
 			const endTime = new Date(currentDate);
 			endTime.setHours(parseInt(endHour), parseInt(endMinute), 0, 0);
+			endTime.setHours(endTime.getHours() + 7); // <-- Tambah 7
 
 			classInstances.push({
 				event_plan_id,
@@ -324,10 +326,13 @@ export const classRepository = {
 	 * Find classes by date range (for schedule view)
 	 */
 	findByDateRange: async (startDate, endDate, filters = {}) => {
+		// Parse as UTC to avoid timezone conversion
+		const start = new Date(startDate + 'T00:00:00.000Z');
+		const end = new Date(endDate + 'T23:59:59.999Z');
 		const where = {
-			class_date: {
-				gte: new Date(startDate),
-				lte: new Date(endDate),
+			start_time: {
+				gte: start,
+				lte: end,
 			},
 			// Exclude recurring parent classes (only show actual class instances)
 			is_recurring: false,
