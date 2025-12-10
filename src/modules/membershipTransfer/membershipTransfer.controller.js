@@ -50,9 +50,7 @@ export const membershipTransferController = {
   },
   
   create: async (req, res) => {
-    console.log("Create membership transfer request received");
     try {
-        console.log("Request body:", req.body);
       const data = req.body;
       data.created_by = req.user?.name || null;
       data.updated_by = req.user?.name || null;
@@ -62,25 +60,19 @@ export const membershipTransferController = {
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       data.created_at = nowWib;
       data.updated_at = nowWib;
-      console.log("Validating membership transfer data:", data);
-      
-      console.log("Validating membership transfer membership_session_id:", data.from_membership_id);
       // Validasi from_membership harus aktif
       const fromMembership = await membershipRepository.findById(data.from_membership_id);
       if (!fromMembership) {
         return error(res, 'Source membership not found', null, 404);
       }
-      console.log("From membership found:", fromMembership);
       if (fromMembership.status !== 'active') {
         return error(res, 'Can only transfer active membership', null, 400);
       }
-      console.log("From membership data.to_user_id: ", data.to_user_id);
       // Validasi to_user harus exist
       const toUser = await userRepository.findById(data.to_user_id);
       if (!toUser) {
         return error(res, 'Target user not found', null, 404);
       }
-      console.log("To user found:", toUser);
       
       // Validasi from_member_id dari membership
       if (fromMembership.user_id !== data.from_user_id) {
@@ -97,11 +89,7 @@ export const membershipTransferController = {
         data.fee = 0;
       }
 
-      console.log("Creating membership transfer with data:", data);
-      
       const transfer = await membershipTransferRepository.create(data);
-
-      console.log("Membership transfer created with ID:", transfer.id);
       
       // Enrich response
       const enrichedTransfer = await membershipTransferRepository.findById(transfer.id);
@@ -162,33 +150,33 @@ export const membershipTransferController = {
       const nowUtc = new Date();
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       
-      // 1. Nonaktifkan membership lama (from_membership)
+      // Get membership & user details for notes
+      const fromMembership = transfer.fromMembership;
+      const fromUser = transfer.fromUser;
+      const toUser = transfer.toUser;
+      
+      // 1. Nonaktifkan membership lama (from_membership) dengan note
       await membershipRepository.update(transfer.from_membership_id, {
-        status: 'cancelled',
+        status: 'expired',
         is_active: false,
+        note: `Transferred to ${toUser.name} (ID: ${toUser.id}) on ${nowWib.toLocaleDateString('id-ID')}. Original period: ${new Date(fromMembership.start_date).toLocaleDateString('id-ID')} - ${new Date(fromMembership.end_date).toLocaleDateString('id-ID')}`,
         updated_by: req.user?.name || null,
         updated_at: nowWib
       });
       
-      // 2. Buat membership baru untuk to_user dengan durasi yang sama
-      const fromMembership = transfer.fromMembership;
-      const remainingDays = Math.ceil(
-        (new Date(fromMembership.end_date) - nowWib) / (1000 * 60 * 60 * 24)
-      );
-      
-      const newEndDate = new Date(nowWib);
-      newEndDate.setDate(newEndDate.getDate() + remainingDays);
-      
+      // 2. Buat membership baru untuk to_user dengan PERIODE SAMA seperti asli
+      // Menggunakan start_date dan end_date yang sama dari membership lama
       const newMembership = await membershipRepository.create({
         user_id: transfer.to_user_id,
         membership_plan_id: fromMembership.membership_plan_id,
-        start_date: nowWib,
-        end_date: newEndDate,
+        start_date: fromMembership.start_date, // Periode tetap sama
+        end_date: fromMembership.end_date,     // Periode tetap sama
         sales_type: 'transfer',
-        final_price: transfer.fee,
+        final_price: transfer.fee || 0,
         status: 'active',
         is_active: true,
-        note: `Transferred from user ${transfer.from_user_id}`,
+        note: `Transferred from ${fromUser.name} (ID: ${fromUser.id}) on ${nowWib.toLocaleDateString('id-ID')}. Original period: ${new Date(fromMembership.start_date).toLocaleDateString('id-ID')} - ${new Date(fromMembership.end_date).toLocaleDateString('id-ID')}. Transfer fee: Rp ${(transfer.fee || 0).toLocaleString('id-ID')}`,
+        previous_membership_id: transfer.from_membership_id, // Link ke membership lama
         created_by: req.user?.name || null,
         updated_by: req.user?.name || null,
         created_at: nowWib,

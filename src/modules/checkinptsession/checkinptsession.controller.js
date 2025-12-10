@@ -1,5 +1,7 @@
 import { checkinPTSessionRepository } from './checkinptsession.repository.js';
+import { checkinRepository } from '../checkin/checkin.repository.js';
 import prisma from '../../config/database.js';
+import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 
 export const checkinPTSessionController = {
   getAllCheckinPTSessions: async (req, res) => {
@@ -18,6 +20,35 @@ export const checkinPTSessionController = {
       res.json(data);
     } catch (error) {
       res.status(500).json({ message: error.message });
+    }
+  },
+
+  getAllCheckinPTSessionsV2: async (req, res) => {
+    try {
+      const data = await checkinRepository.findAll();
+      res.json(data);
+    } catch (error) {
+      res.status(500).json({ message: error.message });
+    }
+  },
+
+  getCheckinPTSessionsByUserIdV2: async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const data = await checkinRepository.findByUserId(Number(userId));
+      res.json(data);
+    } catch (error) {
+      res.status(500).json({ message: error.message });
+    }
+  },
+
+  getLatestCheckinTimeByUserId: async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const data = await checkinRepository.findLatestCheckinTimeByUserId(Number(userId));
+      return success(res, 'Latest Checkin Time fetched', data);
+    } catch (error) {
+      return error(res, cleanPrismaError(error), null, 500);
     }
   },
 

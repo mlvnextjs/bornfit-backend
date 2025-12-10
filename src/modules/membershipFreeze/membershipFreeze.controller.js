@@ -86,8 +86,11 @@ export const membershipFreezeController = {
       
       // Set membership status to frozen if freeze is active
       if (data.status === 'active') {
+        const freezeNote = `Frozen from ${new Date(data.freeze_at).toLocaleDateString('id-ID')} to ${data.unfreeze_at ? new Date(data.unfreeze_at).toLocaleDateString('id-ID') : 'TBD'}. Reason: ${data.reason || 'Not specified'}. Fee: Rp ${(data.fee || 0).toLocaleString('id-ID')}`;
+        
         await membershipRepository.update(membership.id, {
           status: 'frozen',
+          note: freezeNote,
           updated_by: req.user?.name || null
         });
       }
@@ -128,19 +131,26 @@ export const membershipFreezeController = {
         const freezeDays = Math.ceil(freezeDuration / (1000 * 60 * 60 * 24));
         
         const membership = await membershipRepository.findById(freeze.membership_id);
+        const oldEndDate = new Date(membership.end_date);
         const newEndDate = new Date(membership.end_date);
         newEndDate.setDate(newEndDate.getDate() + freezeDays);
+        
+        const unfreezeNote = `Unfrozen on ${nowWib.toLocaleDateString('id-ID')}. Freeze duration: ${freezeDays} days (${new Date(freeze.freeze_at).toLocaleDateString('id-ID')} - ${new Date(freeze.unfreeze_at || nowWib).toLocaleDateString('id-ID')}). End date extended from ${oldEndDate.toLocaleDateString('id-ID')} to ${newEndDate.toLocaleDateString('id-ID')}`;
         
         // Kembalikan membership ke active dan perpanjang end_date
         await membershipRepository.update(freeze.membership_id, {
           status: 'active',
           end_date: newEndDate,
+          note: unfreezeNote,
           updated_by: req.user?.name || null
         });
       } else if (data.status === 'active') {
         // Set membership ke frozen
+        const freezeNote = `Frozen from ${new Date(freeze.freeze_at).toLocaleDateString('id-ID')} to ${freeze.unfreeze_at ? new Date(freeze.unfreeze_at).toLocaleDateString('id-ID') : 'TBD'}. Reason: ${freeze.reason || 'Not specified'}. Fee: Rp ${(freeze.fee || 0).toLocaleString('id-ID')}`;
+        
         await membershipRepository.update(freeze.membership_id, {
           status: 'frozen',
+          note: freezeNote,
           updated_by: req.user?.name || null
         });
       }
@@ -192,13 +202,17 @@ export const membershipFreezeController = {
       const freezeDays = Math.ceil(freezeDuration / (1000 * 60 * 60 * 24));
       
       const membership = await membershipRepository.findById(freeze.membership_id);
+      const oldEndDate = new Date(membership.end_date);
       const newEndDate = new Date(membership.end_date);
       newEndDate.setDate(newEndDate.getDate() + freezeDays);
+      
+      const unfreezeNote = `Unfrozen on ${nowWib.toLocaleDateString('id-ID')}. Freeze duration: ${freezeDays} days (${new Date(freeze.freeze_at).toLocaleDateString('id-ID')} - ${nowWib.toLocaleDateString('id-ID')}). End date extended from ${oldEndDate.toLocaleDateString('id-ID')} to ${newEndDate.toLocaleDateString('id-ID')}. Reason: ${freeze.reason || 'Not specified'}`;
       
       // Kembalikan membership status ke active dan perpanjang end_date
       await membershipRepository.update(freeze.membership_id, {
         status: 'active',
         end_date: newEndDate,
+        note: unfreezeNote,
         updated_by: req.user?.name || null
       });
       

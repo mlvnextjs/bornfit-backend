@@ -77,21 +77,21 @@ export const membershipController = {
       const membership = await membershipRepository.findById(req.params.id);
       if (!membership) return error(res, 'Membership not found', null, 404);
       // Update status otomatis, prioritaskan is_active dari database
-      const now = new Date();
+      // const now = new Date();
       // if (membership.is_active === false) {
       //   membership.status = 'expired';
       //   membership.is_active = false;
       // } else 
-      if (membership.end_date && new Date(membership.end_date) < now) {
-        membership.status = 'expired';
-        membership.is_active = false;
-      } else if (membership.start_date && new Date(membership.start_date) > now) {
-        membership.status = 'pending';
-        membership.is_active = false;
-      } else {
-        membership.status = 'active';
-        membership.is_active = true;
-      }
+      // if (membership.end_date && new Date(membership.end_date) < now) {
+      //   membership.status = 'expired';
+      //   membership.is_active = false;
+      // } else if (membership.start_date && new Date(membership.start_date) > now) {
+      //   membership.status = 'pending';
+      //   membership.is_active = false;
+      // } else {
+      //   membership.status = 'active';
+      //   membership.is_active = true;
+      // }
       membership.user = await userRepository.findById(membership.user_id);
       membership.membershipPlan = await membershipPlanRepository.findById(membership.membership_plan_id);
       return success(res, 'Membership fetched successfully', membership);
@@ -117,12 +117,33 @@ export const membershipController = {
       if (activeMemberships && activeMemberships.length > 0) {
         const latestActive = activeMemberships.sort((a, b) => new Date(b.end_date) - new Date(a.end_date))[0];
         const latestPlan = latestActive?.membershipPlan || await membershipPlanRepository.findById(latestActive.membership_plan_id);
+        
+        // UPGRADE: Plan level lebih tinggi
         if (plan && latestPlan && plan.level > latestPlan.level) {
-          await membershipRepository.update(latestActive.id, { is_active: false, status: 'expired', updated_by: req.user?.name || null });
+          // Nonaktifkan membership lama (history tetap tersimpan)
+          await membershipRepository.update(latestActive.id, { 
+            is_active: false, 
+            status: 'expired', // Expired karena di-upgrade
+            note: `Upgraded to ${plan.name} on ${new Date().toLocaleDateString('id-ID')}`,
+            updated_by: req.user?.name || null 
+          });
+          
+          // Set membership baru sebagai upgrade
+          data.sales_type = 'upgrade';
           data.status = 'active';
           data.is_active = true;
-        } else if (data.start_date && latestActive && new Date(data.start_date) <= new Date(latestActive.end_date)) {
-          return error(res, 'User sudah memiliki membership aktif, silakan perpanjang melalui update.', null, 400);
+        } 
+        // DOWNGRADE: Plan level lebih rendah (hanya jika membership lama sudah expired)
+        else if (plan && latestPlan && plan.level < latestPlan.level) {
+          const now = new Date();
+          if (new Date(latestActive.end_date) > now) {
+            return error(res, `Downgrade dari ${latestPlan.name} ke ${plan.name} hanya bisa dilakukan setelah membership lama expired (${new Date(latestActive.end_date).toLocaleDateString('id-ID')}).`, null, 400);
+          }
+          data.sales_type = data.sales_type || 'new'; // Bisa jadi member baru dengan plan lebih rendah
+        }
+        // RENEWAL: Plan sama atau start_date overlap
+        else if (data.start_date && latestActive && new Date(data.start_date) <= new Date(latestActive.end_date)) {
+          return error(res, `User sudah memiliki membership ${latestPlan?.name || 'aktif'} hingga ${new Date(latestActive.end_date).toLocaleDateString('id-ID')}. Silakan perpanjang melalui update atau buat membership baru dengan start_date setelah ${new Date(latestActive.end_date).toLocaleDateString('id-ID')}.`, null, 400);
         }
       }
       // Jika tidak ada membership aktif, buat membership baru
@@ -157,15 +178,12 @@ export const membershipController = {
       // Set status dan is_active sesuai tanggal
       const now = new Date();
       if (data.end_date && new Date(data.end_date) < now) {
-        console.log("SETTING EXPIRED STATUS");
         data.status = 'expired';
         data.is_active = false;
       } else if (data.start_date && new Date(data.start_date) > now) {
-        console.log("SETTING PENDING STATUS");
         data.status = 'pending';
         data.is_active = false;
       } else {
-        console.log("SETTING ACTIVE STATUS");
         data.status = 'active';
         data.is_active = true;
       }
@@ -183,9 +201,7 @@ export const membershipController = {
           return error(res, 'The Referral Member option is valid only for the Member role.', null, 400);
         }
       }
-      // console.log("FINAL DATA TO CREATE:", data);
       const newMembership = await membershipRepository.create(data);
-      // console.log("NEW MEMBERSHIP CREATED:", newMembership);
       // enrich response
       newMembership.user = await userRepository.findById(newMembership.user_id);
       newMembership.membershipPlan = plan;
@@ -287,12 +303,34 @@ export const membershipController = {
       // Logic perpanjangan, upgrade, dan downgrade membership
       const plan = await membershipPlanRepository.findById(data.membership_plan_id);
       const currentMembership = await membershipRepository.findById(req.params.id);
+      
       // Jika upgrade ke plan level lebih tinggi, nonaktifkan membership lama
       if (plan && currentMembership && plan.level > currentMembership.membershipPlan.level) {
         await membershipRepository.update(currentMembership.id, { is_active: false, status: 'expired', updated_by: req.user?.name || null });
       }
-      // Jika start_date diubah, hitung end_date otomatis sesuai durasi plan
-      if (plan && data.start_date) {
+      
+      // Hitung end_date otomatis HANYA jika:
+      // 1. Plan berubah (upgrade/downgrade/ganti plan), ATAU
+      // 2. sales_type berubah dari 'new' ke 'renewal'/'upgrade'
+      const isPlanChanged = plan && currentMembership && data.membership_plan_id !== currentMembership.membership_plan_id;
+      const isSalesTypeChanged = data.sales_type && currentMembership.sales_type !== data.sales_type;
+      const isNewMembership = currentMembership.sales_type === 'new' && (!data.sales_type || data.sales_type === 'new');
+      
+      // Jika hanya koreksi tanggal (sales_type masih 'new' dan plan sama), shift end_date
+      if (plan && data.start_date && isNewMembership && !isPlanChanged) {
+        // Hitung selisih hari antara start_date lama dan baru
+        const oldStartDate = new Date(currentMembership.start_date);
+        const newStartDate = new Date(data.start_date);
+        const daysDiff = Math.floor((newStartDate - oldStartDate) / (1000 * 60 * 60 * 24));
+        
+        // Shift end_date dengan selisih yang sama
+        const oldEndDate = new Date(currentMembership.end_date);
+        const newEndDate = new Date(oldEndDate);
+        newEndDate.setDate(newEndDate.getDate() + daysDiff);
+        data.end_date = newEndDate;
+      }
+      // Jika plan berubah atau sales_type berubah, hitung ulang end_date dari awal
+      else if (plan && data.start_date && (isPlanChanged || isSalesTypeChanged)) {
         let endDate = new Date(data.start_date);
         if (plan.duration_unit === 'day') {
           endDate.setDate(endDate.getDate() + plan.duration_value);
@@ -380,9 +418,7 @@ export const membershipController = {
       //   data.status = 'active';
       //   data.is_active = true;
       // }
-      console.log("BEFORE UPDATE DATA:", data);
       const updated = await membershipRepository.update(req.params.id, data);
-      console.log("UPDATED MEMBERSHIP:", updated);
       // enrich response
       updated.user = await userRepository.findById(updated.user_id);
       updated.membershipPlan = plan;

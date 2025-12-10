@@ -10,7 +10,7 @@ datasource db {
 model User {
   id                      Int   @id(map: "User_pkey") @default(autoincrement())
   name                    String
-  email                   String?  @unique(map: "User_email_key")
+  email                   String?
   password                String?
   phone                   String?
   role                    String   // enum: member, admin, pt, staff

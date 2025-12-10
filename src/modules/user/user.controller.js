@@ -119,15 +119,29 @@ export const userController = {
         photoPath = `/uploads/${req.file.filename}`;
         data.photo = photoPath;
       }
-      // Validasi email dan phone unik
-      const existingEmail = await userRepository.findByEmail && data.email ? await userRepository.findByEmail(data.email) : null;
-      if (existingEmail) {
-        return error(res, 'Email is already registered', null, 409);
+      
+      // Validasi email unik (hanya jika email diisi)
+      if (data.email && data.email.trim() !== '') {
+        const existingEmail = await userRepository.findByEmail(data.email);
+        if (existingEmail) {
+          return error(res, 'Email is already registered', null, 409);
+        }
+      } else {
+        // Set null jika email kosong
+        data.email = null;
       }
-      const existingPhone = await userRepository.findByPhone && data.phone ? await userRepository.findByPhone(data.phone) : null;
-      if (existingPhone) {
-        return error(res, 'Phone is already registered', null, 409);
+      
+      // Validasi phone unik (hanya jika phone diisi)
+      if (data.phone && data.phone.trim() !== '') {
+        const existingPhone = await userRepository.findByPhone(data.phone);
+        if (existingPhone) {
+          return error(res, 'Phone is already registered', null, 409);
+        }
+      } else {
+        // Set null jika phone kosong
+        data.phone = null;
       }
+      
       const newUser = await userRepository.create(data);
       
       // Auto-send QR code via email jika email valid
@@ -154,22 +168,30 @@ export const userController = {
       if (!existing) {
         return error(res, 'User not found', null, 404);
       }
-      // Validasi email dan phone unik
-      if (req.body.email && userRepository.findByEmail) {
+      // Validasi email unik (hanya jika email diisi dan berbeda)
+      if (req.body.email && req.body.email.trim() !== '') {
         if (req.body.email !== existing.email) {
           const userWithEmail = await userRepository.findByEmail(req.body.email);
           if (userWithEmail && userWithEmail.id !== existing.id) {
             return error(res, 'Email is already registered to another user', null, 409);
           }
         }
+      } else {
+        // Set null jika email kosong
+        req.body.email = null;
       }
-      if (req.body.phone && userRepository.findByPhone) {
+      
+      // Validasi phone unik (hanya jika phone diisi dan berbeda)
+      if (req.body.phone && req.body.phone.trim() !== '') {
         if (req.body.phone !== existing.phone) {
           const userWithPhone = await userRepository.findByPhone(req.body.phone);
           if (userWithPhone && userWithPhone.id !== existing.id) {
             return error(res, 'Phone is already registered to another user', null, 409);
           }
         }
+      } else {
+        // Set null jika phone kosong
+        req.body.phone = null;
       }
       let photoPath = existing.photo;
       console.log("Existing photo:", existing.photo);

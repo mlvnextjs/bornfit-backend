@@ -2,10 +2,10 @@ import prisma from '../../config/database.js';
 
 export const membershipPlanRepository = {
   findAll: async () => {
-    return await prisma.membershipPlan.findMany({ orderBy: { created_at: 'desc' }, include: { schedules: true } });
+    return await prisma.membershipPlan.findMany({ orderBy: { created_at: 'desc' }, include: { schedules: true }, where: { is_deleted: false } });
   },
   findById: async (id) => {
-    return await prisma.membershipPlan.findUnique({ where: { id: Number(id) }, include: { schedules: true } });
+    return await prisma.membershipPlan.findUnique({ where: { id: Number(id), is_deleted: false }, include: { schedules: true } });
   },
   create: async (data) => {
     return await prisma.membershipPlan.create({ data });
