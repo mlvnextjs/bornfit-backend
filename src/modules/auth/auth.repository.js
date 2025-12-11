@@ -2,7 +2,12 @@ import prisma from '../../config/database.js';
 
 export const authRepository = {
   findByEmail: async (email) => {
-    return await prisma.user.findUnique({ where: { email } });
+    return await prisma.user.findFirst({ 
+      where: { 
+        email,
+        is_deleted: false 
+      } 
+    });
   },
 
   updateLocation: async (id, latitude, longitude) => {

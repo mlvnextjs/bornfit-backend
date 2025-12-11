@@ -26,7 +26,12 @@ export const userRepository = {
   },
 
   findByEmail: async (email) => {
-    return await prisma.user.findUnique({ where: { email } });
+    return await prisma.user.findFirst({ 
+      where: { 
+        email,
+        is_deleted: false 
+      } 
+    });
   },
 
   findAllPaginated: async ({ page = 1, limit = 10 }) => {

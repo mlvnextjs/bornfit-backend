@@ -1,25 +1,26 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { authRepository } from './auth.repository.js';
+import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 
 export const authController = {
   login: async (req, res) => {
     try {
-  const { email, password, latitude, longitude } = req.body;
+      const { email, password, latitude, longitude } = req.body;
 
       // Check user by email
       const user = await authRepository.findByEmail(email);
-      if (!user) return res.status(404).json({ message: 'User not found' });
+      if (!user) return error(res, 'User not found', null, 404);
 
       // Only admin is allowed to login
       if (user.role !== 'admin' && user.role !== 'opscan') {
-        return res.status(403).json({ message: 'Only admin & opscan can login' });
+        return error(res, 'Only admin & opscan can login', null, 403);
       }
 
       // Verify password
       const isMatch = await bcrypt.compare(password, user.password);
       if (!isMatch) {
-        return res.status(401).json({ message: 'Incorrect password' });
+        return error(res, 'Incorrect password', null, 401);
       }
 
       // Create JWT
@@ -35,8 +36,7 @@ export const authController = {
         updatedUser = await authRepository.updateLocation(user.id, latitude, longitude);
       }
 
-      res.json({
-        message: 'Login successful',
+      return success(res, 'Login successful', {
         token,
         user: {
           id: updatedUser.id,
@@ -45,10 +45,10 @@ export const authController = {
           role: updatedUser.role,
           latitude: updatedUser.latitude,
           longitude: updatedUser.longitude,
-        },
+        }
       });
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      return error(res, cleanPrismaError(error), null, 500);
     }
   },
 };

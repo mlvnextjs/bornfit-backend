@@ -193,9 +193,8 @@ export const userController = {
         // Set null jika phone kosong
         req.body.phone = null;
       }
+      
       let photoPath = existing.photo;
-      console.log("Existing photo:", existing.photo);
-      console.log("Uploaded file:", req.file);
       if (req.file) {
         photoPath = `/uploads/${req.file.filename}`;
       }
@@ -204,25 +203,20 @@ export const userController = {
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       const data = { ...req.body, updated_by: req.user?.name || null, photo: photoPath, updated_at: nowWib };
       const updated = await userRepository.update(id, data);
-      console.log("Updated user data:", data);
       return success(res, 'User updated successfully', updated);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
     }
   },
   delete: async (req, res) => {
-    console.log("Delete user request received");
     const id = Number(req.params.id);
     try {
-      console.log("Delete request for user ID:", req.params.id);
       const existing = await userRepository.findById(id);
-      console.log("Existing user data:", existing);
       if (!existing) {
         return error(res, 'User not found', null, 404);
       }
       // Soft delete: set is_deleted = true
       await userRepository.update(id, { is_deleted: true });
-      console.log("User soft deleted");
       return success(res, 'User deleted (soft delete)', null);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
