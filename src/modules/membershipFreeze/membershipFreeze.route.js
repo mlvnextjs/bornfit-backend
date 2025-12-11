@@ -1,13 +1,14 @@
 import express from 'express';
 import { membershipFreezeController } from './membershipFreeze.controller.js';
+import { authenticateJWT, authorizeAdmin } from '../../../middlewares/auth.js';
 
 const router = express.Router();
 
-router.get('/', membershipFreezeController.getAll);
-router.get('/:id', membershipFreezeController.getById);
-router.post('/', membershipFreezeController.create);
-router.put('/:id', membershipFreezeController.update);
-router.delete('/:id', membershipFreezeController.delete);
+router.get('/', authenticateJWT, membershipFreezeController.getAll);
+router.get('/:id', authenticateJWT, membershipFreezeController.getById);
+router.post('/', authenticateJWT, authorizeAdmin, membershipFreezeController.create);
+router.put('/:id', authenticateJWT, authorizeAdmin, membershipFreezeController.update);
+router.delete('/:id', authenticateJWT, authorizeAdmin, membershipFreezeController.delete);
 
 router.post('/:id/unfreeze', membershipFreezeController.unfreeze);
 

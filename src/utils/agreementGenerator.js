@@ -292,7 +292,7 @@ export async function generateAgreementPDF(transaction, membership, membershipPl
       yPos += 10;
 
       const rules = [
-        'Anggota BORN FIT mematuhi "Peraturan Tata Tertib" serta peraturan peraturan yang ada diberlakukan pada Klub.',
+        'Anggota BORN FIT mematuhi "Peraturan Tata Tertib" serta peraturan - peraturan yang ada diberlakukan pada Klub.',
         'Keanggotaan klub ini tidak dapat dialihkan atau dipindahtangankan dengan cara apapun kepada pihak lain tanpa izin dan persetujuan tertulis terlebih dahulu dari Manajemen Klub.',
         'Apabila Anggota Klub dan Pelatih Pribadi melakukan transaksi diluar dari Manajemen BORN FIT maka yang bersangkutan akan diberhentikan secara sepihak oleh pihak Manajemen Klub.',
         'Dilarang membawa Pelatih Pribadi dari luar.',
@@ -301,7 +301,19 @@ export async function generateAgreementPDF(transaction, membership, membershipPl
         'Manajemen Klub mempunyai wewenang untuk mengubah atau menambah peraturan yang ada dan yang diberlakukan di dalam Klub sesuai dengan kondisi dan kebutuhan Manajemen Klub (apabila diperlukan) tanpa wajib memberitahukan dan mendapat persetujuan terlebih dahulu baik dari Anggota Klub. Semua perubahan dan penambahan bersifat mengikat untuk dipatuhi setelah diberlakukan oleh Manajemen Klub.',
         'Segala macam biaya keanggotaan klub yang telah dibayarkan kepada pihak BORN FIT tidak dapat dikurangi/dikembalikan atau diubah ke dalam bentuk apapun sekalipun Anggota Klub tidak menggunakan fasilitas klub dengan alasan apapun.',
         'Demi keselamatan dan kenyamanan bersama, maka disarankan kepada Anggota untuk menjaga barang pribadi bawaannya sendiri. Segala bentuk kerusakan atau kehilangan menjadi tanggung jawab dari pribadi, dan Manajemen BORN FIT dibebaskan dari tanggung jawab tersebut.',
-        'Manajemen Klub berhak memberhentikan keanggotaan klub BORN FIT apabila ditemukan pelanggaran peraturan dalam bentuk apapun yang dilakukan Anggota Klub di dalam klub BORN FIT.'
+        'Manajemen Klub berhak memberhentikan keanggotaan klub BORN FIT apabila ditemukan pelanggaran peraturan dalam bentuk apapun yang dilakukan Anggota Klub di dalam klub BORN FIT dan semua transaksi yang telah dibayarkan tidak dapat dikembalikan. Contoh pelanggaran termasuk namun tidak terbatas pada, pelecehan seksual, tindakan asusila, pelatihan jenis apapun antar Anggota Klub, pencurian, etika beraktifitas di dalam club, pengambilan foto atau video yang dilarang atau terhadap Anggota Klub lainnya tanpa persetujuan dari Anggota tersebut dan lain sebagainya yang dapat dikategorikan sebagai pelanggaran oleh  Manajement BORN FIT.',
+        'Setiap calon anggota yang berusia 12 (dua belas) hingga 18 (delapan belas) tahun wajib mendapatkan persetujuan serta pendampingan dari orang tua atau wali yang sah selama berada dan beraktivitas di fasilitas Born Fit.',
+        'Orang tua atau wali bertanggung jawab penuh atas keselamatan, perilaku, serta penggunaan fasilitas oleh anggota yang berada dalam pendampingannya.',
+        'Born Fit berhak menolak atau membatasi akses apabila ketentuan pendampingan tidak dipenuhi.',
+        'Anggota menyatakan bahwa seluruh aktivitas latihan fisik mengandung risiko yang sepenuhnya dipahami dan diterima oleh anggota.',
+        'Anggota setuju bahwa Born Fit tidak bertanggung jawab atas cedera, kerugian, atau dampak kesehatan yang timbul akibat kelalaian atau penggunaan fasilitas yang tidak sesuai prosedur oleh anggota.',
+        'Dengan ini anggota melepaskan hak untuk mengajukan tuntutan, gugatan, klaim, atau permintaan kompensasi dalam bentuk apa pun terhadap Born Fit sepanjang Born Fit telah menjalankan standar operasional dan keselamatan secara wajar.',
+        'Ketentuan pelepasan tuntutan ini mengikat anggota, orang tua/wali (jika anggota di bawah umur), serta pihak yang mewakili anggota.',
+        'Anggota berkewajiban menggunakan seluruh fasilitas dan peralatan Born Fit secara benar sesuai instruksi dan standar keselamatan yang berlaku. Apabila terjadi kerusakan fasilitas, peralatan, atau aset perusahaan yang disebabkan oleh tindakan anggota, baik disengaja maupun karena kelalaian, maka anggota wajib: a). Bertanggung jawab penuh atas kerusakan tersebut. b). Memberikan ganti rugi sesuai nilai kerusakan yang ditentukan oleh Born Fit.',
+        'Born Fit berhak menonaktifkan keanggotaan sementara hingga kewajiban ganti rugi dipenuhi.',
+        'Setiap bentuk tindakan asusila, pelecehan, kekerasan fisik maupun verbal, tindakan tidak sopan, atau perilaku yang mengganggu kenyamanan anggota lain secara tegas dilarang di seluruh area Born Fit.',
+        'Apabila tindakan anggota termasuk dalam kategori pelanggaran hukum, Born Fit berhak melaporkan kejadian tersebut kepada pihak berwenang.',
+        'Dengan melakukan pembelian paket keanggotaan, anggota menyatakan telah membaca, memahami, dan menyetujui seluruh ketentuan dalam perjanjian ini, dan menyatakan dengan sadar mengerti dan tanpa adanya tindakan paksaan dari pihak manapun, telah setuju untuk terikat, tunduk dan mematuhi ketentuan yang berlaku baik tertulis atau yang berlaku di dalam club.'
       ];
 
       doc.font(fontRegular).fontSize(8);
@@ -327,7 +339,7 @@ export async function generateAgreementPDF(transaction, membership, membershipPl
       yPos += 15;
 
       // ============ SIGNATURE / FOOTER ============
-      if (yPos > pageHeight - 160) {
+      if (yPos > pageHeight - 200) {
         doc.addPage();
         yPos = margin;
       }
@@ -337,28 +349,43 @@ export async function generateAgreementPDF(transaction, membership, membershipPl
         'Dengan ditandatanganinya lembaran ini, saya sebagai ANGGOTA KLUB, dengan ini menyatakan bahwa dengan sadar, mengerti dan tanpa adanya tindakan paksaan dari pihak manapun, telah setuju untuk terikat, tunduk dan mematuhi segala ketentuan yang tercantum pada PERJANJIAN KEANGGOTAAN.',
         margin, yPos, { align: 'justify', width: contentWidth }
       );
-      yPos += 30;
+      yPos += 35;
 
-      // Layout Tanda Tangan
+      // Layout Tanda Tangan - 2 Kolom
       const signY = yPos;
-      const leftX = margin + 20;
-      const rightX = pageWidth - margin - 150;
+      const leftX = margin + 30;
+      const rightX = pageWidth - margin - 200;
 
+      // === KOLOM KIRI: PETUGAS ===
       doc.fontSize(9).font(fontRegular);
       doc.text('Telah diserahkan kepada', leftX, signY);
-      doc.text('Telah diterima dan dipahami', rightX, signY);
+      doc.font(fontBold).text('ANGGOTA KLUB', leftX, signY + 12);
+      doc.font(fontRegular).text('pada tanggal ___________________', leftX, signY + 24);
       
-      doc.font(fontBold);
-      doc.text('Nama Petugas:', leftX, signY + 12);
-      doc.text('ANGGOTA KLUB', rightX, signY + 12);
+      yPos = signY + 44;
+      doc.fontSize(8).text('Tanda Tangan', leftX, yPos);
+      yPos += 35; // Space untuk tanda tangan
       
-      const lineY = signY + 60;
-      doc.moveTo(leftX, lineY).lineTo(leftX + 130, lineY).stroke();
-      doc.moveTo(rightX, lineY).lineTo(rightX + 130, lineY).stroke();
+      doc.fontSize(9).text('Nama Petugas :', leftX, yPos);
       
-      doc.font(fontRegular);
-      doc.text('( _________________ )', leftX, lineY + 5);
-      doc.text(`( ${user.name || 'Member'} )`, rightX, lineY + 5);
+      // Garis untuk nama petugas
+      const petugasLineY = yPos + 12;
+      doc.moveTo(leftX + 75, petugasLineY).lineTo(leftX + 180, petugasLineY).stroke();
+
+      // === KOLOM KANAN: ANGGOTA ===
+      let rightYPos = signY;
+      doc.fontSize(9).font(fontRegular);
+      doc.text('Telah diterima dan dipahami', rightX, rightYPos);
+      doc.font(fontBold).text('ANGGOTA KLUB', rightX, rightYPos + 12);
+      doc.font(fontRegular).text('pada tanggal ___________________', rightX, rightYPos + 24);
+      
+      rightYPos = signY + 44;
+      // Space untuk tanda tangan (35px seperti kolom kiri)
+      rightYPos += 35;
+      
+      doc.fontSize(8).text('tanda tangan', rightX, rightYPos);
+      rightYPos += 12;
+      doc.fontSize(9).text(`nama anggota: ${user.name || ''}`, rightX, rightYPos);
 
       // Footer Note
       doc.font(fontOblique).fontSize(7).fillColor('#666666')
