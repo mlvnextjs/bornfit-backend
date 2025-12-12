@@ -188,7 +188,7 @@ async function main() {
       class_id: classes.zumbaClass.id,
       member_id: users.kibo1.id,
       checked_in_at: new Date('2025-11-28 14:00:00'),
-      status: 'Booked',
+      status: 'checked_in',
     },
   });
   await prisma.classAttendance.create({
@@ -196,7 +196,7 @@ async function main() {
       class_id: classes.zumbaClass.id,
       member_id: users.kibo2.id,
       checked_in_at: new Date('2025-11-28 14:00:00'),
-      status: 'Booked',
+      status: 'checked_in',
     },
   });
   await prisma.classAttendance.create({
@@ -204,7 +204,7 @@ async function main() {
       class_id: classes.kickboxingClass.id,
       member_id: users.kibo1.id,
       checked_in_at: new Date('2025-11-28 10:15:00'),
-      status: 'Booked',
+      status: 'checked_in',
     },
   });
   console.log('Class Attendances created.');

@@ -24,7 +24,13 @@ export const ptsessionBookingController = {
     try {
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 10;
-      const result = await ptsessionBookingRepository.findAllPaginated({ page, limit });
+      const search = req.query.search;
+      let result;
+      if (search) {
+        result = await ptsessionBookingRepository.findBySearchPaginated(search, { page, limit });
+      } else {
+        result = await ptsessionBookingRepository.findAllPaginated({ page, limit });
+      }
       return success(res, 'PT session bookings paginated fetched', result);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);

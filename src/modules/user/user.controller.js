@@ -26,7 +26,7 @@ export const userController = {
         const userMemberships = membershipDataArr.filter(m => m.user_id === user.id);
         let membershipData = null;
         if (membership === 'active') {
-          membershipData = userMemberships.find(m => m.is_active);
+          membershipData = userMemberships.find(m => m.is_active && m.status.toLowerCase() === 'active');
         } else if (membership === 'inactive') {
           membershipData = userMemberships.find(m => !m.is_active);
         } else {

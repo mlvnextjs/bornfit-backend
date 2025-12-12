@@ -390,7 +390,7 @@ export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
       attendances: {
         where: {
           status: {
-            in: ['Booked', 'Checked-in'],
+            in: ['booked', 'checked_in'],
           },
         },
       },

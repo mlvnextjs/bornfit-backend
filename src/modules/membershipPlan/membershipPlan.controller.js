@@ -4,16 +4,28 @@ import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 export const membershipPlanController = {
   getAll: async (req, res) => {
     try {
-      const { page = 1, limit = 10 } = req.query;
+      const { page = 1, limit = 10, search } = req.query;
       const plans = await membershipPlanRepository.findAll();
+      
+      // Filter by search (name, description)
+      let filtered = plans;
+      if (search && search.trim() !== '') {
+        const searchLower = search.toLowerCase();
+        filtered = plans.filter(p => 
+          (p.name || '').toLowerCase().includes(searchLower) ||
+          (p.description || '').toLowerCase().includes(searchLower) ||
+          (p.duration_unit || '').toLowerCase().includes(searchLower)
+        );
+      }
+      
       // Pagination manual
       const startIdx = (page - 1) * limit;
       const endIdx = startIdx + parseInt(limit);
-      const paginated = plans.slice(startIdx, endIdx);
+      const paginated = filtered.slice(startIdx, endIdx);
       return success(res, 'Membership plans fetched successfully', {
         page: parseInt(page),
         limit: parseInt(limit),
-        total: plans.length,
+        total: filtered.length,
         membershipPlans: paginated
       });
     } catch (err) {

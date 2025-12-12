@@ -6,7 +6,7 @@ import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 export const membershipTransferController = {
   getAll: async (req, res) => {
     try {
-      const { page = 1, limit = 10, status, from_user_id, to_user_id } = req.query;
+      const { page = 1, limit = 10, status, from_user_id, to_user_id, search } = req.query;
       
       let where = {};
       if (status) {
@@ -21,15 +21,28 @@ export const membershipTransferController = {
       
       const transfers = await membershipTransferRepository.findAll({ where });
       
+      // Filter by search (from_user name, to_user name, status, reason)
+      let filtered = transfers;
+      if (search && search.trim() !== '') {
+        const searchLower = search.toLowerCase();
+        filtered = transfers.filter(t => 
+          (t.fromMembership?.user?.name || '').toLowerCase().includes(searchLower) ||
+          (t.toMembership?.user?.name || '').toLowerCase().includes(searchLower) ||
+          (t.fromMembership?.membershipPlan?.name || '').toLowerCase().includes(searchLower) ||
+          (t.status || '').toLowerCase().includes(searchLower) ||
+          (t.reason || '').toLowerCase().includes(searchLower)
+        );
+      }
+      
       // Pagination
       const startIdx = (page - 1) * limit;
       const endIdx = startIdx + parseInt(limit);
-      const paginated = transfers.slice(startIdx, endIdx);
+      const paginated = filtered.slice(startIdx, endIdx);
       
       return success(res, 'Membership transfers fetched successfully', {
         page: parseInt(page),
         limit: parseInt(limit),
-        total: transfers.length,
+        total: filtered.length,
         transfers: paginated
       });
     } catch (err) {

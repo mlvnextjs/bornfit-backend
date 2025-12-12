@@ -17,7 +17,7 @@ const __dirname = path.dirname(__filename);
 export const membershipController = {    
   getAll: async (req, res) => {
     try {
-      const { page = 1, limit = 10, membership, role } = req.query;
+      const { page = 1, limit = 10, membership, role, search } = req.query;
       const memberships = await membershipRepository.findAll();
       // enrich memberships with user, membershipPlan, and schedules
       const now = new Date();
@@ -56,6 +56,16 @@ export const membershipController = {
       // Filter by user role jika ada query
       if (role) {
         enriched = enriched.filter(m => m.user && m.user.role === role);
+      }
+      // Filter by search (user name, membership plan name, sales_type)
+      if (search && search.trim() !== '') {
+        const searchLower = search.toLowerCase();
+        enriched = enriched.filter(m => 
+          (m.user?.name || '').toLowerCase().includes(searchLower) ||
+          (m.membershipPlan?.name || '').toLowerCase().includes(searchLower) ||
+          (m.sales_type || '').toLowerCase().includes(searchLower) ||
+          (m.status || '').toLowerCase().includes(searchLower)
+        );
       }
       // Pagination manual
       const startIdx = (page - 1) * limit;
@@ -314,10 +324,10 @@ export const membershipController = {
       // 2. sales_type berubah dari 'new' ke 'renewal'/'upgrade'
       const isPlanChanged = plan && currentMembership && data.membership_plan_id !== currentMembership.membership_plan_id;
       const isSalesTypeChanged = data.sales_type && currentMembership.sales_type !== data.sales_type;
-      const isNewMembership = currentMembership.sales_type === 'new' && (!data.sales_type || data.sales_type === 'new');
+      const isStartDateChanged = data.start_date && new Date(data.start_date).getTime() !== new Date(currentMembership.start_date).getTime();
       
-      // Jika hanya koreksi tanggal (sales_type masih 'new' dan plan sama), shift end_date
-      if (plan && data.start_date && isNewMembership && !isPlanChanged) {
+      // Jika hanya koreksi tanggal (plan tidak berubah), SHIFT end_date untuk SEMUA sales_type
+      if (plan && data.start_date && isStartDateChanged && !isPlanChanged && !isSalesTypeChanged) {
         // Hitung selisih hari antara start_date lama dan baru
         const oldStartDate = new Date(currentMembership.start_date);
         const newStartDate = new Date(data.start_date);

@@ -82,14 +82,16 @@ const generateRecurringClasses = async (parentData) => {
 };
 
 export const classRepository = {
-		findBySearchPaginated: async (search, { page = 1, limit = 10, scheduleType = 'all' }) => {
+		findBySearchPaginated: async (search, { page = 1, limit = 10, scheduleType = 'all', startDate, endDate, today }) => {
 			const skip = (page - 1) * limit;
 			
 			// Build where clause with search + scheduleType filter
 			const where = {
 				OR: [
+					{ name: { contains: search, mode: 'insensitive' } },
 					{ notes: { contains: search, mode: 'insensitive' } },
-					{ class_type: { contains: search, mode: 'insensitive' } }
+					{ class_type: { contains: search, mode: 'insensitive' } },
+					{ instructor: { name: { contains: search, mode: 'insensitive' } } }
 				]
 			};
 			
@@ -101,6 +103,32 @@ export const classRepository = {
 			} else if (scheduleType === 'single') {
 				where.is_recurring = false;
 				where.parent_class_id = null;
+			}
+			
+			// Add date filter
+			if (today) {
+				const todayStart = new Date();
+				todayStart.setHours(0, 0, 0, 0);
+				const todayEnd = new Date();
+				todayEnd.setHours(23, 59, 59, 999);
+
+				const startWithOffset = new Date(todayStart.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+				const endWithOffset = new Date(todayEnd.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+				where.start_time = {
+					gte: startWithOffset,
+					lte: endWithOffset
+				};
+			} else if (startDate && endDate) {
+				const start = new Date(startDate);
+				start.setHours(0, 0, 0, 0);
+				const end = new Date(endDate);
+				end.setHours(23, 59, 59, 999);
+				const startWithOffset = new Date(start.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+				const endWithOffset = new Date(end.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+				where.start_time = {
+					gte: startWithOffset,
+					lte: endWithOffset
+				};
 			}
 			
 			const classes = await prisma.class.findMany({
@@ -285,7 +313,7 @@ export const classRepository = {
 		});
 	},
 
-	findAllPaginated: async ({ page = 1, limit = 10, scheduleType = 'all' }) => {
+	findAllPaginated: async ({ page = 1, limit = 10, scheduleType = 'all', startDate, endDate, today }) => {
 		const skip = (page - 1) * limit;
 		
 		// Build where clause based on scheduleType filter
@@ -299,6 +327,27 @@ export const classRepository = {
 			where.parent_class_id = null;
 		}
 		// 'all' = no filter, empty where
+		
+		// Add date filter
+		if (today) {
+			const todayStart = new Date();
+			todayStart.setHours(0, 0, 0, 0);
+			const todayEnd = new Date();
+			todayEnd.setHours(23, 59, 59, 999);
+			where.class_date = {
+				gte: todayStart,
+				lte: todayEnd
+			};
+		} else if (startDate && endDate) {
+			const start = new Date(startDate);
+			start.setHours(0, 0, 0, 0);
+			const end = new Date(endDate);
+			end.setHours(23, 59, 59, 999);
+			where.class_date = {
+				gte: start,
+				lte: end
+			};
+		}
 		
 		const classes = await prisma.class.findMany({
 			where,
@@ -366,7 +415,7 @@ export const classRepository = {
 				attendances: {
 					where: {
 						status: {
-							in: ['Booked', 'Checked-in'],
+							in: ['booked', 'checked_in'],
 						},
 					},
 					include: {
@@ -441,9 +490,9 @@ export const classRepository = {
 			available_slots: cls.event_plan.max_visitor - cls.attendances.length,
 			is_full: cls.attendances.length >= cls.event_plan.max_visitor,
 			attendances_by_status: {
-				booked: cls.attendances.filter(a => a.status === 'Booked').length,
-				checked_in: cls.attendances.filter(a => a.status === 'Checked-in').length,
-				cancelled: cls.attendances.filter(a => a.status === 'Cancelled').length,
+				booked: cls.attendances.filter(a => a.status === 'booked').length,
+				checked_in: cls.attendances.filter(a => a.status === 'checked_in').length,
+				cancelled: cls.attendances.filter(a => a.status === 'cancelled').length,
 			},
 		};
 	},

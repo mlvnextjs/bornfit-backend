@@ -316,7 +316,7 @@ model ClassAttendance {
   class_id                Int
   member_id               Int
   checked_in_at           DateTime?
-  status                  String   // Booked, Checked-in, Cancelled
+  status                  String   // booked, checked_in, cancelled
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())

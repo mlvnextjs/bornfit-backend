@@ -34,9 +34,9 @@ export const classReportController = {
 
       // Format data untuk tabel
       const formattedData = classes.map(c => {
-        const checkedInCount = c.attendances.filter(a => a.status === 'Checked-in').length;
-        const bookedCount = c.attendances.filter(a => a.status === 'Booked').length;
-        const cancelledCount = c.attendances.filter(a => a.status === 'Cancelled').length;
+        const checkedInCount = c.attendances.filter(a => a.status === 'checked_in').length;
+        const bookedCount = c.attendances.filter(a => a.status === 'booked').length;
+        const cancelledCount = c.attendances.filter(a => a.status === 'cancelled').length;
         const totalRevenue = c.classPurchases.reduce((sum, p) => sum + p.price, 0);
 
         return {
@@ -131,9 +131,9 @@ export const classReportController = {
       });
 
       const csvData = classes.map(c => {
-        const checkedInCount = c.attendances.filter(a => a.status === 'Checked-in').length;
-        const bookedCount = c.attendances.filter(a => a.status === 'Booked').length;
-        const cancelledCount = c.attendances.filter(a => a.status === 'Cancelled').length;
+        const checkedInCount = c.attendances.filter(a => a.status === 'checked_in').length;
+        const bookedCount = c.attendances.filter(a => a.status === 'booked').length;
+        const cancelledCount = c.attendances.filter(a => a.status === 'cancelled').length;
         const totalRevenue = c.classPurchases.reduce((sum, p) => sum + p.price, 0);
 
         return {
@@ -190,9 +190,9 @@ export const classReportController = {
       });
 
       const excelData = classes.map(c => {
-        const checkedInCount = c.attendances.filter(a => a.status === 'Checked-in').length;
-        const bookedCount = c.attendances.filter(a => a.status === 'Booked').length;
-        const cancelledCount = c.attendances.filter(a => a.status === 'Cancelled').length;
+        const checkedInCount = c.attendances.filter(a => a.status === 'checked_in').length;
+        const bookedCount = c.attendances.filter(a => a.status === 'booked').length;
+        const cancelledCount = c.attendances.filter(a => a.status === 'cancelled').length;
         const totalRevenue = c.classPurchases.reduce((sum, p) => sum + p.price, 0);
 
         return {
@@ -443,7 +443,7 @@ export const classReportController = {
         const totalClasses = ep.classes.length;
         const totalAttendances = ep.classes.reduce((sum, c) => sum + c.attendances.length, 0);
         const checkedInCount = ep.classes.reduce((sum, c) => 
-          sum + c.attendances.filter(a => a.status === 'Checked-in').length, 0);
+          sum + c.attendances.filter(a => a.status === 'checked_in').length, 0);
 
         return {
           event_plan_id: ep.id,
@@ -497,7 +497,7 @@ export const classReportController = {
         const totalClasses = ep.classes.length;
         const totalAttendances = ep.classes.reduce((sum, c) => sum + c.attendances.length, 0);
         const checkedInCount = ep.classes.reduce((sum, c) => 
-          sum + c.attendances.filter(a => a.status === 'Checked-in').length, 0);
+          sum + c.attendances.filter(a => a.status === 'checked_in').length, 0);
 
         return {
           'Event Plan ID': ep.id,

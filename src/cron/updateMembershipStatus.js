@@ -14,11 +14,14 @@ export async function updateMembershipStatusCron() {
       status = 'pending';
       is_active = false;
     }
+    console.log("\nnow:", now, "membership id:", membership.id, "start_date:", membership.start_date, "end_date:", membership.end_date, "determined status:", status, "determined is_active:", is_active);
     if (membership.status !== status || membership.is_active !== is_active) {
-      await prisma.membership.update({
-        where: { id: membership.id },
-        data: { status, is_active },
-      });
+      // await prisma.membership.update({
+      //   where: { id: membership.id },
+      //   data: { status, is_active },
+      // });
+      console.log(`Membership ID ${membership.id} status updated from ${membership.status} to ${status} -> is_active ${membership.is_active} to ${is_active}`);
+      
     }
   }
   return { updated: true };

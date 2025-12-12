@@ -5,7 +5,7 @@ import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 export const membershipFreezeController = {
   getAll: async (req, res) => {
     try {
-      const { page = 1, limit = 10, membership_id, status } = req.query;
+      const { page = 1, limit = 10, membership_id, status, search } = req.query;
       
       let where = {};
       if (membership_id) {
@@ -17,15 +17,27 @@ export const membershipFreezeController = {
       
       const freezes = await membershipFreezeRepository.findAll({ where });
       
+      // Filter by search (user name, reason, status)
+      let filtered = freezes;
+      if (search && search.trim() !== '') {
+        const searchLower = search.toLowerCase();
+        filtered = freezes.filter(f => 
+          (f.membership?.user?.name || '').toLowerCase().includes(searchLower) ||
+          (f.membership?.membershipPlan?.name || '').toLowerCase().includes(searchLower) ||
+          (f.reason || '').toLowerCase().includes(searchLower) ||
+          (f.status || '').toLowerCase().includes(searchLower)
+        );
+      }
+      
       // Pagination
       const startIdx = (page - 1) * limit;
       const endIdx = startIdx + parseInt(limit);
-      const paginated = freezes.slice(startIdx, endIdx);
+      const paginated = filtered.slice(startIdx, endIdx);
       
       return success(res, 'Membership freezes fetched successfully', {
         page: parseInt(page),
         limit: parseInt(limit),
-        total: freezes.length,
+        total: filtered.length,
         freezes: paginated
       });
     } catch (err) {

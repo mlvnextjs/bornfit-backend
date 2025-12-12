@@ -350,7 +350,7 @@ export const classReportRepository = {
         },
         attendances: {
           where: {
-            status: 'Checked-in'
+            status: 'checked_in'
           },
           select: {
             id: true

@@ -47,7 +47,13 @@ export const personalTrainerSessionController = {
     try {
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 10;
-      const result = await personalTrainerSessionRepository.findAllPaginated({ page, limit });
+      const search = req.query.search;
+      let result;
+      if (search) {
+        result = await personalTrainerSessionRepository.findBySearchPaginated(search, { page, limit });
+      } else {
+        result = await personalTrainerSessionRepository.findAllPaginated({ page, limit });
+      }
       if (result.sessions) {
        for (const session of result.sessions) {
           try {

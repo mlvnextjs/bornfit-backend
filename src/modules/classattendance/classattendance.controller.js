@@ -13,7 +13,7 @@ export const sendClassReminderEmail = async (req, res) => {
 		const dayAfter = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2);
 		const attendances = await prisma.classAttendance.findMany({
 			where: {
-				status: 'Booked',
+				status: 'booked',
 				class: {
 					class_date: { gte: tomorrow, lt: dayAfter }
 				}
@@ -75,10 +75,10 @@ export const getMemberSessionLimit = async (req, res) => {
 		const result = [];
 		for (const planId in plans) {
 			const plan = plans[planId];
-			// Hitung checked-in hari ini
-			const dailyUsed = attendances.filter(a => a.class?.event_plan?.id === plan.id && a.status === 'Checked-in' && a.checked_in_at && new Date(a.checked_in_at) >= today).length;
-			// Hitung checked-in bulan ini
-			const monthlyUsed = attendances.filter(a => a.class?.event_plan?.id === plan.id && a.status === 'Checked-in' && a.checked_in_at && new Date(a.checked_in_at) >= firstDay).length;
+			// Hitung checked_in hari ini
+			const dailyUsed = attendances.filter(a => a.class?.event_plan?.id === plan.id && a.status === 'checked_in' && a.checked_in_at && new Date(a.checked_in_at) >= today).length;
+			// Hitung checked_in bulan ini
+			const monthlyUsed = attendances.filter(a => a.class?.event_plan?.id === plan.id && a.status === 'checked_in' && a.checked_in_at && new Date(a.checked_in_at) >= firstDay).length;
 			result.push({
 				event_plan_id: plan.id,
 				event_plan_name: plan.name,
@@ -102,13 +102,13 @@ export const checkinClass = async (req, res) => {
 		const attendance = await prisma.classAttendance.findUnique({ where: { id: Number(attendanceId) } });
 		if (!attendance) return error(res, 'Booking tidak ditemukan', null, 404);
 		if (attendance.member_id !== member_id) return error(res, 'Tidak boleh check-in booking orang lain', null, 403);
-		if (attendance.status !== 'Booked') return error(res, 'Booking sudah tidak bisa check-in', null, 400);
+		if (attendance.status !== 'booked') return error(res, 'Booking sudah tidak bisa check-in', null, 400);
 
-		// Update status ke Checked-in dan set waktu check-in
+		// Update status ke checked_in dan set waktu check-in
 		const now = new Date();
 		await prisma.classAttendance.update({
 			where: { id: attendance.id },
-			data: { status: 'Checked-in', checked_in_at: now, updated_by: req.user?.name || null }
+			data: { status: 'checked_in', checked_in_at: now, updated_by: req.user?.name || null }
 		});
 		return success(res, 'Check-in kelas berhasil', { checked_in_at: now });
 	} catch (err) {
@@ -126,7 +126,7 @@ export const cancelBooking = async (req, res) => {
 		const attendance = await prisma.classAttendance.findUnique({ where: { id: Number(attendanceId) } });
 		if (!attendance) return error(res, 'Booking tidak ditemukan', null, 404);
 		if (attendance.member_id !== member_id) return error(res, 'Tidak boleh membatalkan booking orang lain', null, 403);
-		if (attendance.status !== 'Booked') return error(res, 'Booking sudah tidak bisa dibatalkan', null, 400);
+		if (attendance.status !== 'booked') return error(res, 'Booking sudah tidak bisa dibatalkan', null, 400);
 
 		// Update status ke Cancelled
 		await prisma.classAttendance.update({
@@ -154,7 +154,7 @@ export const bookClass = async (req, res) => {
 		if (!kelas) return error(res, 'Class tidak ditemukan', null, 404);
 
 		// Validasi slot kelas
-		const totalBooked = kelas.attendances.filter(a => a.status === 'Booked' || a.status === 'Checked-in').length;
+		const totalBooked = kelas.attendances.filter(a => a.status === 'booked' || a.status === 'checked_in').length;
 		if (totalBooked >= kelas.event_plan.max_visitor) {
 			return error(res, 'Slot kelas sudah penuh', null, 400);
 		}
@@ -186,7 +186,7 @@ export const bookClass = async (req, res) => {
 				where: {
 					member_id,
 					checked_in_at: { gte: today },
-					status: 'Checked-in'
+					status: 'checked_in'
 				}
 			});
 			if (bookedToday >= plan.daily_limit) canBook = false;
@@ -199,7 +199,7 @@ export const bookClass = async (req, res) => {
 				where: {
 					member_id,
 					checked_in_at: { gte: firstDay },
-					status: 'Checked-in'
+					status: 'checked_in'
 				}
 			});
 			if (bookedMonth >= plan.monthly_limit) canBook = false;
@@ -211,7 +211,7 @@ export const bookClass = async (req, res) => {
 			data: {
 				class_id: kelas.id,
 				member_id,
-				status: 'Booked',
+				status: 'booked',
 				created_by: user.name,
 				updated_by: user.name
 			}
@@ -243,7 +243,13 @@ export const classAttendanceController = {
 		try {
 			const page = parseInt(req.query.page) || 1;
 			const limit = parseInt(req.query.limit) || 10;
-			const result = await classAttendanceRepository.findAllPaginated({ page, limit });
+			const search = req.query.search;
+			let result;
+			if (search) {
+				result = await classAttendanceRepository.findBySearchPaginated(search, { page, limit });
+			} else {
+				result = await classAttendanceRepository.findAllPaginated({ page, limit });
+			}
 			return success(res, 'Class attendances paginated fetched', result);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);

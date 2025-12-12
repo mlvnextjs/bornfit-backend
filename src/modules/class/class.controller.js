@@ -9,11 +9,15 @@ export const classController = {
 			const limit = parseInt(req.query.limit) || 10;
 			const search = req.query.search;
 			const scheduleType = req.query.scheduleType || 'all';
+			const startDate = req.query.start_date;
+			const endDate = req.query.end_date;
+			const today = req.query.today === 'true';
+			
 			let result;
 			if (search) {
-				result = await classRepository.findBySearchPaginated(search, { page, limit, scheduleType });
+				result = await classRepository.findBySearchPaginated(search, { page, limit, scheduleType, startDate, endDate, today });
 			} else {
-				result = await classRepository.findAllPaginated({ page, limit, scheduleType });
+				result = await classRepository.findAllPaginated({ page, limit, scheduleType, startDate, endDate, today });
 			}
 			return success(res, 'Classes paginated fetched', result);
 		} catch (err) {
@@ -25,13 +29,16 @@ export const classController = {
 			const page = parseInt(req.query.page) || 1;
 			const limit = parseInt(req.query.limit) || 10;
 			const scheduleType = req.query.scheduleType || 'all';
-			// const result = await classRepository.findAllPaginated({ page, limit, scheduleType });
 			const search = req.query.search;
+			const startDate = req.query.start_date;
+			const endDate = req.query.end_date;
+			const today = req.query.today === 'true';
+			
 			let result;
 			if (search) {
-				result = await classRepository.findBySearchPaginated(search, { page, limit, scheduleType });
+				result = await classRepository.findBySearchPaginated(search, { page, limit, scheduleType, startDate, endDate, today });
 			} else {
-				result = await classRepository.findAllPaginated({ page, limit, scheduleType });
+				result = await classRepository.findAllPaginated({ page, limit, scheduleType, startDate, endDate, today });
 			}
 			return success(res, 'Classes paginated fetched', result);
 		} catch (err) {
