@@ -16,6 +16,7 @@ const generateRecurringClasses = async (parentData) => {
 		valid_from,
 		valid_until,
 		created_by,
+		class_date,
 	} = parentData;
 
 	// Parse recurrence_days (e.g., ["monday","wednesday","friday"])
@@ -47,8 +48,8 @@ const generateRecurringClasses = async (parentData) => {
 			const [startHour, startMinute] = recurrence_start_time.split(':');
 			const [endHour, endMinute] = recurrence_end_time.split(':');
 
-			const classDate = new Date(currentDate);
-			classDate.setHours(0, 0, 0, 0);
+			// const classDate = new Date(currentDate);
+			// classDate.setHours(0, 0, 0, 0);
 
 			const startTime = new Date(currentDate);
 			startTime.setHours(parseInt(startHour), parseInt(startMinute), 0, 0);
@@ -62,13 +63,14 @@ const generateRecurringClasses = async (parentData) => {
 				event_plan_id,
 				instructor_id,
 				name,
-				class_date: classDate,
+				class_date: startTime,
 				start_time: startTime,
 				end_time: endTime,
 				class_type,
 				notes,
 				is_recurring: false, // child classes are not recurring themselves
-				created_by,
+				valid_from,
+				valid_until,
 				created_at: new Date(),
 				updated_at: new Date(),
 			});
