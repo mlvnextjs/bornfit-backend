@@ -103,6 +103,7 @@ export const classController = {
 			
 				data.start_time = add7HoursToISO(data.start_time);
 				data.end_time = add7HoursToISO(data.end_time);
+				data.class_date = add7HoursToISO(data.class_date);
 				
 				data.name = `${planName} - ${ptName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
 			}

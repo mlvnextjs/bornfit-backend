@@ -365,6 +365,7 @@ export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
       gte: start,
       lte: end,
     },
+    is_recurring: false,
   };
   
   const classes = await prisma.class.findMany({

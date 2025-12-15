@@ -431,7 +431,7 @@ async function main() {
     const eventKey = `event${(i % 26) + 1}`;
     
     const classDate = new Date('2025-12-01');
-    classDate.setDate(classDate.getDate() + (i % 30));
+    // classDate.setDate(classDate.getDate() + (i % 30));
     
     const startTime = new Date(classDate);
     startTime.setHours(6 + (i % 14), 0, 0);
@@ -444,7 +444,7 @@ async function main() {
         event_plan_id: eventPlans[eventKey].id,
         instructor_id: users[instructorKey].id,
         name: `${eventPlans[eventKey].name} - ${users[instructorKey].name}`,
-        class_date: classDate,
+        class_date: startTime,
         start_time: startTime,
         end_time: endTime,
         class_type: classTypes[i % 3],
@@ -499,7 +499,8 @@ async function main() {
   console.log('Class Purchases created: 26 purchases');
 
   // --- CREATE STAFF SCHEDULES (30 schedules) ---
-  const scheduleTypes = ['class', 'pt_session', 'available', 'unavailable', 'break'];
+  // const scheduleTypes = ['class', 'pt_session', 'available', 'unavailable', 'break'];
+  const scheduleTypes = ['available', 'unavailable', 'break'];
   const scheduleStatuses = ['scheduled', 'completed', 'cancelled'];
   
   for (let i = 1; i <= 30; i++) {
