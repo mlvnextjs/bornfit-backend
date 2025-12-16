@@ -2,19 +2,20 @@ import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
 import routes from './routes/index.js';
+import path from 'path';
 
 dotenv.config();
 
-
+const allowedOrigins = process.env.CORS_ORIGINS.split(',');
 const app = express();
 app.use(express.json());
 
 // Serve static files from uploads folder
-import path from 'path';
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
 app.use(cors({
-  origin: ['http://localhost:3000', 'http://localhost:3001', 'https://slow-fans-help.loca.lt'], // atau pakai '*' untuk semua origin
+  origin: allowedOrigins,
+  // origin: ['http://localhost:3000', 'http://localhost:3001', 'https://slow-fans-help.loca.lt'], // atau pakai '*' untuk semua origin
   credentials: true, // jika kamu kirim cookie atau Authorization header
 }));
 
