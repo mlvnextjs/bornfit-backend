@@ -448,3 +448,26 @@ model Transaction {
   
   @@map("transaction")
 }
+
+model AuditLog {
+  id            Int      @id @default(autoincrement())
+  timestamp     DateTime @default(now())
+  action        String   // insert, update, delete
+  entity        String   // users, membership, pt_session, etc
+  entity_id     Int?     // ID of the affected record
+  flag_name     String   // "insert data users", "update price membership", etc
+  user_name     String   // Name of user who made the change or "system"
+  user_email    String?  // Email of user who made the change
+  user_id       Int?     // ID of user who made the change
+  request_body  String?  @db.Text // JSON string of request body
+  changes       String?  @db.Text // JSON string of before/after changes
+  ip_address    String?
+  user_agent    String?
+  created_at    DateTime @default(now())
+
+  @@map("audit_log")
+  @@index([timestamp])
+  @@index([action])
+  @@index([entity])
+  @@index([user_id])
+}

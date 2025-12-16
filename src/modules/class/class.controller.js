@@ -1,6 +1,7 @@
 import { classRepository } from './class.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import { add7HoursToISO, formatTanggalWaktu } from '../../utils/format.js';
+import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 
 export const classController = {
 	getAll: async (req, res) => {
@@ -114,6 +115,21 @@ export const classController = {
 			};
 			
 			const newClass = await classRepository.create(createData);
+			
+			// Log audit trail
+			await logAudit({
+				action: 'insert',
+				entity: 'class',
+				entity_id: newClass.id,
+				flag_name: `create class: ${newClass.name}`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id || null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+			});
+			
 			return success(res, 'Class created successfully', newClass, 201);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);
@@ -121,6 +137,11 @@ export const classController = {
 	},
 	update: async (req, res) => {
 		try {
+			const existing = await classRepository.findById(req.params.id);
+			if (!existing) {
+				return error(res, 'Class not found', null, 404);
+			}
+			
 			const user = req.user;
 			const data = { ...req.body, updated_by: user?.name || null };
 			
@@ -167,6 +188,26 @@ export const classController = {
 			}
 			
 			const updated = await classRepository.update(req.params.id, data);
+			
+			// Log audit trail
+			const changes = {
+				before: existing,
+				after: updated,
+			};
+			await logAudit({
+				action: 'update',
+				entity: 'class',
+				entity_id: updated.id,
+				flag_name: `update class: ${updated.name}`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id || null,
+				request_body: req.body,
+				changes,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+			});
+			
 			return success(res, 'Class updated successfully', updated);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);
@@ -174,7 +215,27 @@ export const classController = {
 	},
 	delete: async (req, res) => {
 		try {
+			const existing = await classRepository.findById(req.params.id);
+			if (!existing) {
+				return error(res, 'Class not found', null, 404);
+			}
+			
 			await classRepository.delete(req.params.id);
+			
+			// Log audit trail
+			await logAudit({
+				action: 'delete',
+				entity: 'class',
+				entity_id: req.params.id,
+				flag_name: `delete class: ${existing.name}`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id || null,
+				request_body: { id: req.params.id },
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+			});
+			
 			return success(res, 'Class deleted', null);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);

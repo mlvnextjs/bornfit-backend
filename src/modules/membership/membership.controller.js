@@ -7,6 +7,7 @@ import { transactionRepository } from '../transaction/transaction.repository.js'
 import { generateInvoicePDF } from '../../utils/invoiceGenerator.js';
 import { generateAgreementPDF } from '../../utils/agreementGenerator.js';
 import { emailService } from '../../utils/emailService.js';
+import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -275,10 +276,12 @@ export const membershipController = {
           await emailService.sendInvoice({
             email: adminEmail,
             userName: 'Admin',
+            memberName: newMembership.user.name,
             invoicePath: invoicePath,
             agreementPath: agreementPath,
             invoiceNumber: transaction.invoice_number,
             includeDocx: true, // Admin gets DOCX too (future feature)
+            isAdminCopy: true,
           });
         }
         
@@ -297,6 +300,20 @@ export const membershipController = {
         console.error('Error generating/sending invoice:', emailError);
         // Don't fail the membership creation if email fails
       }
+      
+      // Log audit trail
+      await logAudit({
+        action: 'insert',
+        entity: 'membership',
+        entity_id: newMembership.id,
+        flag_name: `insert membership for user: ${newMembership.user?.name || data.user_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
       
       return success(res, 'Membership created successfully', newMembership, 201);
     } catch (err) {
@@ -432,6 +449,26 @@ export const membershipController = {
       // enrich response
       updated.user = await userRepository.findById(updated.user_id);
       updated.membershipPlan = plan;
+      
+      // Log audit trail
+      const changes = {
+        before: currentMembership,
+        after: updated,
+      };
+      await logAudit({
+        action: 'update',
+        entity: 'membership',
+        entity_id: updated.id,
+        flag_name: `update membership for user: ${updated.user?.name || updated.user_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        changes,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership updated successfully', updated);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -440,7 +477,27 @@ export const membershipController = {
 
   delete: async (req, res) => {
     try {
+      const existing = await membershipRepository.findById(req.params.id);
+      if (!existing) {
+        return error(res, 'Membership not found', null, 404);
+      }
+      
       await membershipRepository.delete(req.params.id);
+      
+      // Log audit trail
+      await logAudit({
+        action: 'delete',
+        entity: 'membership',
+        entity_id: req.params.id,
+        flag_name: `delete membership for user: ${existing.user?.name || existing.user_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { id: req.params.id },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership deleted', null);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);

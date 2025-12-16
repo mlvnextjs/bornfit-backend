@@ -4,6 +4,7 @@ import { membershipRepository } from '../membership/membership.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import crypto from 'crypto';
 import { emailService } from '../../utils/emailService.js';
+import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 
 export const userController = {
   getAll: async (req, res) => {
@@ -94,8 +95,10 @@ export const userController = {
     }
   },
   create: async (req, res) => {
+    console.log("MASUKK")
     try {
       const data = req.body;
+      console.log("data: ", data)
       const hashedPassword = await bcrypt.hash(data.password, 10);
       data.created_by = req.user?.name || null;
       data.updated_by = req.user?.name || null;
@@ -143,6 +146,20 @@ export const userController = {
       }
       
       const newUser = await userRepository.create(data);
+      
+      // Log audit trail
+      await logAudit({
+        action: 'insert',
+        entity: 'users',
+        entity_id: newUser.id,
+        flag_name: `insert data user: ${newUser.name}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { ...req.body, password: '[REDACTED]' }, // Hide password in logs
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
       
       // Auto-send QR code via email jika email valid
       if (newUser.email && emailService.validateEmail(newUser.email)) {
@@ -203,6 +220,26 @@ export const userController = {
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       const data = { ...req.body, updated_by: req.user?.name || null, photo: photoPath, updated_at: nowWib };
       const updated = await userRepository.update(id, data);
+      
+      // Log audit trail with changes
+      const changes = {
+        before: existing,
+        after: updated,
+      };
+      await logAudit({
+        action: 'update',
+        entity: 'users',
+        entity_id: id,
+        flag_name: `update data user: ${updated.name}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { ...req.body, password: req.body.password ? '[REDACTED]' : undefined },
+        changes,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'User updated successfully', updated);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -217,6 +254,21 @@ export const userController = {
       }
       // Soft delete: set is_deleted = true
       await userRepository.update(id, { is_deleted: true });
+      
+      // Log audit trail
+      await logAudit({
+        action: 'delete',
+        entity: 'users',
+        entity_id: id,
+        flag_name: `delete data user: ${existing.name}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { id, is_deleted: true },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'User deleted (soft delete)', null);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);

@@ -10,6 +10,6 @@ router.post('/', authenticateJWT, authorizeAdmin, membershipFreezeController.cre
 router.put('/:id', authenticateJWT, authorizeAdmin, membershipFreezeController.update);
 router.delete('/:id', authenticateJWT, authorizeAdmin, membershipFreezeController.delete);
 
-router.post('/:id/unfreeze', membershipFreezeController.unfreeze);
+router.post('/:id/unfreeze', authenticateJWT, authorizeAdmin, membershipFreezeController.unfreeze);
 
 export default router;

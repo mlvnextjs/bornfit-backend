@@ -1,6 +1,7 @@
 import { membershipFreezeRepository } from './membershipFreeze.repository.js';
 import { membershipRepository } from '../membership/membership.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 
 export const membershipFreezeController = {
   getAll: async (req, res) => {
@@ -110,6 +111,20 @@ export const membershipFreezeController = {
       // Enrich response
       const enrichedFreeze = await membershipFreezeRepository.findById(freeze.id);
       
+      // Log audit trail
+      await logAudit({
+        action: 'insert',
+        entity: 'membership_freeze',
+        entity_id: freeze.id,
+        flag_name: `freeze membership for user: ${membership.user?.name || data.membership_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership freeze created successfully', enrichedFreeze, 201);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -172,6 +187,25 @@ export const membershipFreezeController = {
       // Enrich response
       const enrichedFreeze = await membershipFreezeRepository.findById(updated.id);
       
+      // Log audit trail
+      const changes = {
+        before: freeze,
+        after: updated,
+      };
+      await logAudit({
+        action: 'update',
+        entity: 'membership_freeze',
+        entity_id: updated.id,
+        flag_name: `update freeze status to ${updated.status}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        changes,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership freeze updated successfully', enrichedFreeze);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -180,7 +214,27 @@ export const membershipFreezeController = {
   
   delete: async (req, res) => {
     try {
+      const existing = await membershipFreezeRepository.findById(req.params.id);
+      if (!existing) {
+        return error(res, 'Membership freeze not found', null, 404);
+      }
+      
       await membershipFreezeRepository.delete(req.params.id);
+      
+      // Log audit trail
+      await logAudit({
+        action: 'delete',
+        entity: 'membership_freeze',
+        entity_id: req.params.id,
+        flag_name: `delete membership freeze`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { id: req.params.id },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership freeze deleted successfully', null);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -230,6 +284,25 @@ export const membershipFreezeController = {
       
       // Enrich response
       const enrichedFreeze = await membershipFreezeRepository.findById(updated.id);
+      
+      // Log audit trail
+      const changes = {
+        before: freeze,
+        after: updated,
+      };
+      await logAudit({
+        action: 'update',
+        entity: 'membership_freeze',
+        entity_id: updated.id,
+        flag_name: `unfreeze membership for user: ${membership.user?.name || freeze.membership_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { freeze_id: req.params.id, action: 'unfreeze' },
+        changes,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
       
       return success(res, 'Membership unfrozen successfully', enrichedFreeze);
     } catch (err) {

@@ -1,5 +1,6 @@
 import { membershipPlanRepository } from './membershipPlan.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 
 export const membershipPlanController = {
   getAll: async (req, res) => {
@@ -43,6 +44,21 @@ export const membershipPlanController = {
       data.created_by = req.user?.name || null;
       data.updated_by = req.user?.name || null;
       const newPlan = await membershipPlanRepository.create(data);
+      
+      // Log audit trail
+      await logAudit({
+        action: 'insert',
+        entity: 'membership_plan',
+        entity_id: newPlan.id,
+        flag_name: `insert membership plan: ${newPlan.name}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership plan created successfully', newPlan, 201);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -50,8 +66,33 @@ export const membershipPlanController = {
   },
   update: async (req, res) => {
     try {
+      const existing = await membershipPlanRepository.findById(req.params.id);
+      if (!existing) {
+        return error(res, 'Membership plan not found', null, 404);
+      }
+      
       const data = { ...req.body, updated_by: req.user?.name || null };
       const updated = await membershipPlanRepository.update(req.params.id, data);
+      
+      // Log audit trail
+      const changes = {
+        before: existing,
+        after: updated,
+      };
+      await logAudit({
+        action: 'update',
+        entity: 'membership_plan',
+        entity_id: updated.id,
+        flag_name: `update price/info membership plan: ${updated.name}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        changes,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership plan updated successfully', updated);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -63,8 +104,24 @@ export const membershipPlanController = {
       if (!existing) {
         return error(res, 'MembershipPlan not found', null, 404);
       }
+      
       // Soft delete: set is_deleted = true
       await membershipPlanRepository.update(req.params.id, { is_deleted: true });
+      
+      // Log audit trail
+      await logAudit({
+        action: 'delete',
+        entity: 'membership_plan',
+        entity_id: req.params.id,
+        flag_name: `delete membership plan: ${existing.name}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { id: req.params.id, is_deleted: true },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'MembershipPlan deleted (soft delete)', null);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);

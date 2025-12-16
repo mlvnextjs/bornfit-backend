@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import prisma from '../../config/database.js';
 import { classAttendanceRepository } from './classattendance.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 
 
 // Kirim email pengingat H-1 kelas
@@ -271,6 +272,22 @@ export const classAttendanceController = {
 			data.created_by = user?.name || null;
 			data.updated_by = user?.name || null;
 			const newAttendance = await classAttendanceRepository.create(data);
+			
+			// Log audit trail
+			const member = await prisma.user.findUnique({ where: { id: newAttendance.member_id } });
+			await logAudit({
+				action: 'insert',
+				entity: 'class_attendance',
+				entity_id: newAttendance.id,
+				flag_name: `create class attendance for user: ${member?.name || newAttendance.member_id}`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id || null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+			});
+			
 			return success(res, 'Attendance created successfully', newAttendance, 201);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);
@@ -278,9 +295,35 @@ export const classAttendanceController = {
 	},
 	update: async (req, res) => {
 		try {
+			const existing = await classAttendanceRepository.findById(req.params.id);
+			if (!existing) {
+				return error(res, 'Class attendance not found', null, 404);
+			}
+			
 			const user = req.user;
 			const data = { ...req.body, updated_by: user?.name || null };
 			const updated = await classAttendanceRepository.update(req.params.id, data);
+			
+			// Log audit trail
+			const changes = {
+				before: existing,
+				after: updated,
+			};
+			const member = await prisma.user.findUnique({ where: { id: updated.member_id } });
+			await logAudit({
+				action: 'update',
+				entity: 'class_attendance',
+				entity_id: updated.id,
+				flag_name: `update class attendance for user: ${member?.name || updated.member_id}`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id || null,
+				request_body: req.body,
+				changes,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+			});
+			
 			return success(res, 'Attendance updated successfully', updated);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);
@@ -288,7 +331,28 @@ export const classAttendanceController = {
 	},
 	delete: async (req, res) => {
 		try {
+			const existing = await classAttendanceRepository.findById(req.params.id);
+			if (!existing) {
+				return error(res, 'Class attendance not found', null, 404);
+			}
+			
 			await classAttendanceRepository.delete(req.params.id);
+			
+			// Log audit trail
+			const member = await prisma.user.findUnique({ where: { id: existing.member_id } });
+			await logAudit({
+				action: 'delete',
+				entity: 'class_attendance',
+				entity_id: req.params.id,
+				flag_name: `delete class attendance for user: ${member?.name || existing.member_id}`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id || null,
+				request_body: { id: req.params.id },
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+			});
+			
 			return success(res, 'Attendance deleted', null);
 		} catch (err) {
 			return error(res, cleanPrismaError(err), null, 500);

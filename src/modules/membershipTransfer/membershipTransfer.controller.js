@@ -2,6 +2,7 @@ import { membershipTransferRepository } from './membershipTransfer.repository.js
 import { membershipRepository } from '../membership/membership.repository.js';
 import { userRepository } from '../user/user.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 
 export const membershipTransferController = {
   getAll: async (req, res) => {
@@ -107,6 +108,20 @@ export const membershipTransferController = {
       // Enrich response
       const enrichedTransfer = await membershipTransferRepository.findById(transfer.id);
       
+      // Log audit
+      await logAudit({
+        action: 'insert',
+        entity: 'membership_transfer',
+        entity_id: transfer.id,
+        flag_name: `request membership transfer from user ID: ${data.from_user_id} to user ID: ${data.to_user_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership transfer created successfully', enrichedTransfer, 201);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -133,6 +148,22 @@ export const membershipTransferController = {
       // Enrich response
       const enrichedTransfer = await membershipTransferRepository.findById(updated.id);
       
+      // Log audit
+      const changes = { before: transfer, after: updated };
+      await logAudit({
+        action: 'update',
+        entity: 'membership_transfer',
+        entity_id: updated.id,
+        flag_name: `update membership transfer status to ${updated.status || transfer.status}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        changes,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership transfer updated successfully', enrichedTransfer);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -141,7 +172,27 @@ export const membershipTransferController = {
   
   delete: async (req, res) => {
     try {
+      const transfer = await membershipTransferRepository.findById(req.params.id);
+      if (!transfer) {
+        return error(res, 'Membership transfer not found', null, 404);
+      }
+      
       await membershipTransferRepository.delete(req.params.id);
+      
+      // Log audit
+      await logAudit({
+        action: 'delete',
+        entity: 'membership_transfer',
+        entity_id: req.params.id,
+        flag_name: `delete membership transfer request`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { id: req.params.id },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership transfer deleted successfully', null);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -209,6 +260,21 @@ export const membershipTransferController = {
       // Enrich response
       const enrichedTransfer = await membershipTransferRepository.findById(updatedTransfer.id);
       
+      // Log audit
+      await logAudit({
+        action: 'update',
+        entity: 'membership_transfer',
+        entity_id: updatedTransfer.id,
+        flag_name: `approve membership transfer from ${fromUser.name} to ${toUser.name}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { transfer_id: req.params.id, action: 'approve' },
+        changes: { before: transfer, after: updatedTransfer },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'Membership transfer approved successfully', enrichedTransfer);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -238,6 +304,21 @@ export const membershipTransferController = {
       
       // Enrich response
       const enrichedTransfer = await membershipTransferRepository.findById(updated.id);
+      
+      // Log audit
+      await logAudit({
+        action: 'update',
+        entity: 'membership_transfer',
+        entity_id: updated.id,
+        flag_name: `reject membership transfer request`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { transfer_id: req.params.id, action: 'reject' },
+        changes: { before: transfer, after: updated },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
       
       return success(res, 'Membership transfer rejected successfully', enrichedTransfer);
     } catch (err) {

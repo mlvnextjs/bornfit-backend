@@ -1,6 +1,7 @@
 import { ptsessionBookingRepository } from './ptsessionbooking.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import prisma from '../../config/database.js';
+import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 
 export const ptsessionBookingController = {
   getAll: async (req, res) => {
@@ -135,6 +136,24 @@ export const ptsessionBookingController = {
         booking_time,
         status,
       });
+      
+      // Get member name for audit log
+      const member = await prisma.user.findUnique({ where: { id: user_member_id } });
+      
+      // Log audit trail
+      await logAudit({
+        action: 'insert',
+        entity: 'pt_session_booking',
+        entity_id: booking.id,
+        flag_name: `create PT session booking for user: ${member?.name || user_member_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'PT session booking created successfully', booking, 201);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -144,11 +163,40 @@ export const ptsessionBookingController = {
   update: async (req, res) => {
     try {
       const { personal_trainer_session_id, booking_time, status, user_member_id } = req.body;
+      // Get existing booking before update
+      const existing = await ptsessionBookingRepository.findById(req.params.id);
+      if (!existing) {
+        return error(res, 'PT session booking not found', null, 404);
+      }
+      
       // Jika status diubah menjadi cancelled, lewati semua validasi quota dan bentrok waktu
       if (status === 'cancelled' || status === 'completed') {
         const updated = await ptsessionBookingRepository.update(req.params.id, {
           ...req.body,
         });
+        
+        // Get member name for audit log
+        const member = await prisma.user.findUnique({ where: { id: updated.user_member_id } });
+        
+        // Log audit trail
+        const changes = {
+          before: existing,
+          after: updated,
+        };
+        await logAudit({
+          action: 'update',
+          entity: 'pt_session_booking',
+          entity_id: updated.id,
+          flag_name: `update PT session booking status to ${status} for user: ${member?.name || updated.user_member_id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          changes,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+        });
+        
         return success(res, 'PT session booking updated successfully', updated);
       }
       // ...existing code (validasi booking seperti sebelumnya)...
@@ -229,6 +277,29 @@ export const ptsessionBookingController = {
         ...req.body,
         pt_session_plan_id,
       });
+      
+      // Get member name for audit log
+      const member = await prisma.user.findUnique({ where: { id: updated.user_member_id } });
+      
+      // Log audit trail
+      const changes = {
+        before: currentBooking,
+        after: updated,
+      };
+      await logAudit({
+        action: 'update',
+        entity: 'pt_session_booking',
+        entity_id: updated.id,
+        flag_name: `update PT session booking for user: ${member?.name || updated.user_member_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        changes,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'PT session booking updated successfully', updated);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);
@@ -237,7 +308,30 @@ export const ptsessionBookingController = {
 
   delete: async (req, res) => {
     try {
+      const existing = await ptsessionBookingRepository.findById(req.params.id);
+      if (!existing) {
+        return error(res, 'PT session booking not found', null, 404);
+      }
+      
       await ptsessionBookingRepository.delete(req.params.id);
+      
+      // Get member name for audit log
+      const member = await prisma.user.findUnique({ where: { id: existing.user_member_id } });
+      
+      // Log audit trail
+      await logAudit({
+        action: 'delete',
+        entity: 'pt_session_booking',
+        entity_id: req.params.id,
+        flag_name: `delete PT session booking for user: ${member?.name || existing.user_member_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { id: req.params.id },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       return success(res, 'PT session booking deleted', null);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);

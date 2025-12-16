@@ -285,9 +285,11 @@ export const emailService = {
    * @param {string} params.agreementPath - Path to agreement PDF (optional)
    * @param {string} params.invoiceNumber - Invoice number
    * @param {boolean} params.includeDocx - Include DOCX for admin (optional)
+   * @param {boolean} params.isAdminCopy - Is this a copy for admin (optional)
+   * @param {string} params.memberName - Member name for admin copy context (optional)
    * @returns {Promise<Object>}
    */
-  async sendInvoice({ email, userName, invoicePath, agreementPath, invoiceNumber, includeDocx = false }) {
+  async sendInvoice({ email, userName, invoicePath, agreementPath, invoiceNumber, includeDocx = false, isAdminCopy = false, memberName = null }) {
     try {
       if (!this.validateEmail(email)) {
         throw new Error('Invalid email format');
@@ -315,6 +317,13 @@ export const emailService = {
         // Note: DOCX generation will be added later if needed
         // For now, admin only gets PDF
       }
+
+      // Generate greeting based on recipient
+      const greeting = isAdminCopy 
+        ? `<p>Hello <strong>Admin</strong>,</p>
+           <p>This is a copy of the invoice sent to member <strong>${memberName || userName}</strong>.</p>`
+        : `<p>Hello <strong>${userName}</strong>,</p>
+           <p>Thank you for your purchase! Your payment has been successfully processed.</p>`;
 
       let emailBody = `
         <!DOCTYPE html>
@@ -373,25 +382,25 @@ export const emailService = {
           </div>
           
           <div class="content">
-            <p>Hello <strong>${userName}</strong>,</p>
-            
-            <p>Thank you for your purchase! Your payment has been successfully processed.</p>
+            ${greeting}
             
             <div class="invoice-box">
               <h2>Invoice #${invoiceNumber}</h2>
               <p>Your invoice and ${agreementPath ? 'membership agreement are' : 'receipt is'} attached to this email.</p>
             </div>
             
-            <p><strong>Important:</strong> Please keep this invoice for your records.</p>
+            ${isAdminCopy 
+              ? '<p><strong>Note:</strong> This is an administrative copy for your records and monitoring purposes.</p>' 
+              : '<p><strong>Important:</strong> Please keep this invoice for your records.</p>'}
             
-            ${agreementPath ? '<p><strong>Membership Agreement:</strong> Please review the attached agreement carefully. It contains important information about your membership terms and conditions.</p>' : ''}
+            ${agreementPath && !isAdminCopy ? '<p><strong>Membership Agreement:</strong> Please review the attached agreement carefully. It contains important information about your membership terms and conditions.</p>' : ''}
             
-            <p>If you have any questions about your invoice or need assistance, please contact our customer service team.</p>
+            ${!isAdminCopy ? '<p>If you have any questions about your invoice or need assistance, please contact our customer service team.</p>' : ''}
             
             <p style="margin-top: 30px;">
-              <strong>Thank you for choosing BornFit Gym!</strong><br>
-              Stay Strong!<br>
-              The BornFit Team
+              ${isAdminCopy 
+                ? '<strong>Admin Copy</strong><br>BornFit Gym Management System' 
+                : '<strong>Thank you for choosing BornFit Gym!</strong><br>Stay Strong!<br>The BornFit Team'}
             </p>
           </div>
           

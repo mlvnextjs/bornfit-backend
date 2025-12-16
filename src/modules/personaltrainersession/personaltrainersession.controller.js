@@ -1,6 +1,7 @@
 import { personalTrainerSessionRepository } from './personaltrainersession.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import { formatTanggal } from '../../utils/format.js';
+import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 import { ptsessionBookingRepository } from '../ptsessionbooking/ptsessionbooking.repository.js';
 import { transactionRepository } from '../transaction/transaction.repository.js';
 import { generateInvoicePDF } from '../../utils/invoiceGenerator.js';
@@ -216,9 +217,11 @@ export const personalTrainerSessionController = {
           await emailService.sendInvoice({
             email: adminEmail,
             userName: 'Admin',
+            memberName: memberUser.name,
             invoicePath: invoicePath,
             invoiceNumber: transaction.invoice_number,
             includeDocx: true,
+            isAdminCopy: true,
           });
         }
         
@@ -236,6 +239,20 @@ export const personalTrainerSessionController = {
         console.error('Error generating/sending PT session invoice:', emailError);
         // Don't fail the PT session creation if email fails
       }
+      
+      // Log audit trail
+      await logAudit({
+        action: 'insert',
+        entity: 'personal_trainer_session',
+        entity_id: newSession.id,
+        flag_name: `create PT session for member: ${memberName} with trainer: ${ptName}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
       
       return success(res, 'PT session created successfully', newSession, 201);
     } catch (err) {
@@ -288,6 +305,26 @@ export const personalTrainerSessionController = {
           }
 
           const updated = await personalTrainerSessionRepository.update(req.params.id, data);
+          
+          // Log audit trail
+          const changes = {
+            before: oldSession,
+            after: updated,
+          };
+          await logAudit({
+            action: 'update',
+            entity: 'personal_trainer_session',
+            entity_id: updated.id,
+            flag_name: `update PT session: ${updated.name}`,
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id || null,
+            request_body: req.body,
+            changes,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+          });
+          
           res.json(updated);
     } catch (err) {
       res.status(500).json({ message: err.message });
@@ -295,7 +332,27 @@ export const personalTrainerSessionController = {
   },
   delete: async (req, res) => {
     try {
+      const existing = await personalTrainerSessionRepository.findById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: 'PT session not found' });
+      }
+      
       await personalTrainerSessionRepository.delete(req.params.id);
+      
+      // Log audit trail
+      await logAudit({
+        action: 'delete',
+        entity: 'personal_trainer_session',
+        entity_id: req.params.id,
+        flag_name: `delete PT session: ${existing.name}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: { id: req.params.id },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       res.json({ message: 'Session deleted' });
     } catch (err) {
       res.status(500).json({ message: err.message });
@@ -402,6 +459,21 @@ export const personalTrainerSessionController = {
       data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
       // Create session baru
       const newSession = await personalTrainerSessionRepository.create(data);
+      
+      // Log audit trail
+      await logAudit({
+        action: 'insert',
+        entity: 'personal_trainer_session',
+        entity_id: newSession.id,
+        flag_name: `renew PT session for member: ${memberName} with plan: ${planName}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id || null,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+      });
+      
       res.status(201).json(newSession);
     } catch (err) {
       res.status(500).json({ message: err.message });
