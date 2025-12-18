@@ -37,7 +37,7 @@ import webhookRoutes from './webhook.route.js';
 const router = express.Router();
 
 router.get('/ping', (req, res) => {
-	res.json({ message: 'pong' });
+	res.json({ message: 'pong!' });
 });
 
 // router.use('/users_v1', userV1Routes);
