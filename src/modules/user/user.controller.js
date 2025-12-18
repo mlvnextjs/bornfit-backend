@@ -95,10 +95,8 @@ export const userController = {
     }
   },
   create: async (req, res) => {
-    console.log("MASUKK")
     try {
       const data = req.body;
-      console.log("data: ", data)
       const hashedPassword = await bcrypt.hash(data.password, 10);
       data.created_by = req.user?.name || null;
       data.updated_by = req.user?.name || null;

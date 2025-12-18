@@ -256,8 +256,6 @@ export const transactionRepository = {
     
     // Get instructor name from class data
     const instructorName = classData.instructor.name || null;
-    console.log("instructorName: ", instructorName);
-    console.log("classData: ", classData);
     
     return await prisma.transaction.create({
       data: {
