@@ -38,24 +38,11 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           port: 9022
           source: |
-            .
-            !node_modules
-            !.git
+            **/*
+            !node_modules/**
+            !.git/**
+            !.github/**
           target: /home/simon/Javascript/bornfitv4/bornfit-backend
-
-      - name: Upload app to server
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          port: ${{ secrets.SSH_PORT }}
-          source: |
-            src
-            prisma
-            package.json
-            package-lock.json
-          target: ${{ secrets.APP_PATH }}
 
       - name: Install deps & migrate & restart
         uses: appleboy/ssh-action@v1.0.3
