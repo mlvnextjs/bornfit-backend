@@ -25,12 +25,6 @@ jobs:
       - name: Build Prisma client
         run: npx prisma generate
 
-      - name: Run migrations
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          APP_VERSION: ${{ github.sha }}
-        run: npx prisma migrate deploy
-
       - name: Upload app to server
         uses: appleboy/scp-action@v0.1.7
         with:
@@ -45,7 +39,7 @@ jobs:
             package-lock.json
           target: ${{ secrets.APP_PATH }}
 
-      - name: Install deps on server & restart
+      - name: Install deps & migrate & restart
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
@@ -55,4 +49,6 @@ jobs:
           script: |
             cd ${{ secrets.APP_PATH }}
             npm ci --omit=dev
+            npx prisma generate
+            npx prisma migrate deploy
             sudo systemctl restart bornfitbackendnodejs
