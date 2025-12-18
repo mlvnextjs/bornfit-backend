@@ -25,6 +25,24 @@ jobs:
       - name: Build Prisma client
         run: npx prisma generate
 
+      - name: Debug files
+        run: |
+          pwd
+          ls -la
+
+      - name: Deploy via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: 9022
+          source: |
+            .
+            !node_modules
+            !.git
+          target: /home/simon/Javascript/bornfitv4/bornfit-backend
+
       - name: Upload app to server
         uses: appleboy/scp-action@v0.1.7
         with:
