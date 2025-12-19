@@ -232,16 +232,24 @@ export async function generateAgreementPDF(transaction, membership, membershipPl
         costY += 15;
       };
 
-      const price = parseFloat(membershipPlan.price) || 0;
-      const discount = parseFloat(membership.discount_amount) || 0;
-      const subtotal = price - discount;
+      // const price = parseFloat(membershipPlan.price) || 0;
+      // const discount = parseFloat(membership.discount_amount) || 0;
+      // const subtotal = price - discount;
       
-      // Hitung pajak 11% (sama dengan invoice)
+      // // Hitung pajak 11% (sama dengan invoice)
+      // const taxPercent = 11;
+      // const taxAmount = subtotal * (taxPercent / 100);
+      // const total = subtotal + taxAmount;
+
       const taxPercent = 11;
+      const priceIncludeTax = parseFloat(membershipPlan.price) || 0;
+      const discount = parseFloat(membership.discount_amount) || 0;
+      const priceBeforeTax = priceIncludeTax / (1 + taxPercent / 100);
+      const subtotal = priceBeforeTax - discount;
       const taxAmount = subtotal * (taxPercent / 100);
       const total = subtotal + taxAmount;
 
-      printCostRowRight('Pembayaran penuh', price);
+      printCostRowRight('Pembayaran penuh', priceBeforeTax);
       if (discount > 0) {
         printCostRowRight('Potongan harga', discount);
       }

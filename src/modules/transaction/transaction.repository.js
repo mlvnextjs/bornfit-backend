@@ -123,17 +123,33 @@ export const transactionRepository = {
     const invoiceNumber = await transactionRepository.generateInvoiceNumber();
     
     // Calculate pricing
-    const subtotal = membershipPlan.price;
+    // const subtotal = membershipPlan.price;
+    // const discountAmount = membership.discount_amount || 0;
+    // const discountPercent = membership.discount_percent || 0;
+    
+    // let totalDiscount = discountAmount;
+    // if (discountPercent > 0) {
+    //   totalDiscount = subtotal * (discountPercent / 100);
+    // }
+    
+    // const afterDiscount = subtotal - totalDiscount;
+    // const taxPercent = 11; // PPN 11%
+    // const taxAmount = afterDiscount * (taxPercent / 100);
+    // const additionalFee = membership.additional_fee || 0;
+    // const totalAmount = afterDiscount + taxAmount + additionalFee;
+
+    const taxPercent = 11;
+    const priceIncludeTax = membershipPlan.price;
+    const subtotal = priceIncludeTax / (1 + taxPercent / 100);
     const discountAmount = membership.discount_amount || 0;
     const discountPercent = membership.discount_percent || 0;
-    
+
     let totalDiscount = discountAmount;
     if (discountPercent > 0) {
       totalDiscount = subtotal * (discountPercent / 100);
     }
-    
+
     const afterDiscount = subtotal - totalDiscount;
-    const taxPercent = 11; // PPN 11%
     const taxAmount = afterDiscount * (taxPercent / 100);
     const additionalFee = membership.additional_fee || 0;
     const totalAmount = afterDiscount + taxAmount + additionalFee;
@@ -189,10 +205,16 @@ export const transactionRepository = {
     const invoiceNumber = await transactionRepository.generateInvoiceNumber();
     
     // Calculate pricing
-    const subtotal = ptSessionPlan.price;
+    // const subtotal = ptSessionPlan.price;
+    // const taxPercent = 11;
+    // const taxAmount = subtotal * (taxPercent / 100);
+    // const totalAmount = subtotal + taxAmount;
+
+    const totalAmount = ptSessionPlan.price;
     const taxPercent = 11;
-    const taxAmount = subtotal * (taxPercent / 100);
-    const totalAmount = subtotal + taxAmount;
+    const subtotal = totalAmount / (1 + (taxPercent / 100));
+    const taxAmount = totalAmount - subtotal;
+
     
     // Item description
     const itemName = ptSessionPlan.name;
@@ -244,10 +266,15 @@ export const transactionRepository = {
     const invoiceNumber = await transactionRepository.generateInvoiceNumber();
     
     // Calculate pricing
-    const subtotal = classPurchase.price;
+    // const subtotal = classPurchase.price;
+    // const taxPercent = 11;
+    // const taxAmount = subtotal * (taxPercent / 100);
+    // const totalAmount = subtotal + taxAmount;
+
+    const totalAmount = classPurchase.price;
     const taxPercent = 11;
-    const taxAmount = subtotal * (taxPercent / 100);
-    const totalAmount = subtotal + taxAmount;
+    const subtotal = totalAmount / (1 + (taxPercent / 100));
+    const taxAmount = totalAmount - subtotal;
     
     // Item description
     const itemName = eventPlan.name;
