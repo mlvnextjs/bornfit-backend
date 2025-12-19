@@ -5,6 +5,7 @@ import { authenticateJWT, authorizeAdmin } from '../../../middlewares/auth.js';
 const router = express.Router();
 
 router.get('/', authenticateJWT, classController.getAll);
+router.get('/exclude-recurring-parent', authenticateJWT, classController.getAllExcludeRecurringParent);
 router.get('/paginated', authenticateJWT, classController.getAllPaginated);
 router.get('/date-range', authenticateJWT, classController.getByDateRange);
 router.get('/:id', authenticateJWT, classController.getById);

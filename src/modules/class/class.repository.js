@@ -498,4 +498,143 @@ export const classRepository = {
 			},
 		};
 	},
+
+	findBySearchPaginatedExcludeRecurringParent: async (search, { page = 1, limit = 10, scheduleType = 'all', startDate, endDate, today }) => {
+		const skip = (page - 1) * limit;
+		
+		// Build where clause with search + scheduleType filter
+		const where = {
+			OR: [
+				{ name: { contains: search, mode: 'insensitive' } },
+				{ notes: { contains: search, mode: 'insensitive' } },
+				{ class_type: { contains: search, mode: 'insensitive' } },
+				{ instructor: { name: { contains: search, mode: 'insensitive' } } }
+			]
+		};
+		
+		// Add scheduleType filter
+		if (scheduleType === 'recurring_patterns') {
+			where.is_recurring = true;
+		} else if (scheduleType === 'instances') {
+			where.parent_class_id = { not: null };
+		} else if (scheduleType === 'single') {
+			where.is_recurring = false;
+			where.parent_class_id = null;
+		}
+		
+		// Add date filter
+		if (today) {
+			const todayStart = new Date();
+			todayStart.setHours(0, 0, 0, 0);
+			const todayEnd = new Date();
+			todayEnd.setHours(23, 59, 59, 999);
+
+			const startWithOffset = new Date(todayStart.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+			const endWithOffset = new Date(todayEnd.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+			where.start_time = {
+				gte: startWithOffset,
+				lte: endWithOffset
+			};
+		} else if (startDate && endDate) {
+			const start = new Date(startDate);
+			start.setHours(0, 0, 0, 0);
+			const end = new Date(endDate);
+			end.setHours(23, 59, 59, 999);
+			const startWithOffset = new Date(start.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+			const endWithOffset = new Date(end.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+			where.start_time = {
+				gte: startWithOffset,
+				lte: endWithOffset
+			};
+		}
+		
+		const classes = await prisma.class.findMany({
+			where: {
+				NOT: {
+				is_recurring: true,
+				parent_class_id: null
+				}
+			},
+			skip,
+			take: limit,
+			include: {
+				event_plan: true,
+				instructor: true,
+				attendances: true
+			},
+			orderBy: { created_at: 'desc' }
+		});
+		const total = await prisma.class.count({ where });
+		return {
+			classes,
+			total,
+			page,
+			limit,
+			hasNext: skip + classes.length < total,
+			hasPrev: page > 1
+		};
+	},
+
+	findAllPaginatedExcludeRecurringParent: async ({ page = 1, limit = 10, scheduleType = 'all', startDate, endDate, today }) => {
+		const skip = (page - 1) * limit;
+		
+		// Build where clause based on scheduleType filter
+		let where = {};
+		if (scheduleType === 'recurring_patterns') {
+			where.is_recurring = true;
+		} else if (scheduleType === 'instances') {
+			where.parent_class_id = { not: null };
+		} else if (scheduleType === 'single') {
+			where.is_recurring = false;
+			where.parent_class_id = null;
+		}
+		// 'all' = no filter, empty where
+		
+		// Add date filter
+		if (today) {
+			const todayStart = new Date();
+			todayStart.setHours(0, 0, 0, 0);
+			const todayEnd = new Date();
+			todayEnd.setHours(23, 59, 59, 999);
+			where.class_date = {
+				gte: todayStart,
+				lte: todayEnd
+			};
+		} else if (startDate && endDate) {
+			const start = new Date(startDate);
+			start.setHours(0, 0, 0, 0);
+			const end = new Date(endDate);
+			end.setHours(23, 59, 59, 999);
+			where.class_date = {
+				gte: start,
+				lte: end
+			};
+		}
+		
+		const classes = await prisma.class.findMany({
+			where: {
+				NOT: {
+				is_recurring: true,
+				parent_class_id: null
+				}
+			},
+			skip,
+			take: limit,
+			include: {
+				event_plan: true,
+				instructor: true,
+				attendances: true
+			},
+			orderBy: { created_at: 'desc' }
+		});
+		const total = await prisma.class.count({ where });
+		return {
+			classes,
+			total,
+			page,
+			limit,
+			hasNext: skip + classes.length < total,
+			hasPrev: page > 1
+		};
+	},
 };

@@ -283,4 +283,25 @@ export const classController = {
 			return error(res, cleanPrismaError(err), null, 500);
 		}
 	},
+	getAllExcludeRecurringParent: async (req, res) => {
+		try {
+			const page = parseInt(req.query.page) || 1;
+			const limit = parseInt(req.query.limit) || 10;
+			const search = req.query.search;
+			const scheduleType = req.query.scheduleType || 'all';
+			const startDate = req.query.start_date;
+			const endDate = req.query.end_date;
+			const today = req.query.today === 'true';
+			
+			let result;
+			if (search) {
+				result = await classRepository.findBySearchPaginatedExcludeRecurringParent(search, { page, limit, scheduleType, startDate, endDate, today });
+			} else {
+				result = await classRepository.findAllPaginatedExcludeRecurringParent({ page, limit, scheduleType, startDate, endDate, today });
+			}
+			return success(res, 'Classes paginated fetched', result);
+		} catch (err) {
+			return error(res, cleanPrismaError(err), null, 500);
+		}
+	},
 };
