@@ -181,7 +181,7 @@ export async function generateInvoicePDF(transaction, user, outputPath) {
       }
 
       // Pajak (Tax)
-      if (transaction.tax_amount > 0) {
+      /*if (transaction.tax_amount > 0) {
          doc
            .fontSize(10)
            .font('Helvetica')
@@ -189,7 +189,7 @@ export async function generateInvoicePDF(transaction, user, outputPath) {
            .text(formatCurrency(transaction.tax_amount), margin, yPos, { width: contentWidth, align: 'right' });
          
          yPos += 20;
-      }
+      }*/
 
       // ============ 5. TOTAL & LINE ============
       

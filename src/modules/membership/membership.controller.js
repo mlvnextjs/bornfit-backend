@@ -263,7 +263,7 @@ export const membershipController = {
         
         // Send to admin (hardcoded + current logged-in admin)
         const adminEmails = [
-          process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
+          process.env.ADMIN_EMAIL || 'bornfit.id@gmail.com',
         ];
         
         // Add current admin email if exists and different

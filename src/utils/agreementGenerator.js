@@ -232,6 +232,7 @@ export async function generateAgreementPDF(transaction, membership, membershipPl
         costY += 15;
       };
 
+      // Hitung pajak dan total
       // const price = parseFloat(membershipPlan.price) || 0;
       // const discount = parseFloat(membership.discount_amount) || 0;
       // const subtotal = price - discount;
@@ -241,19 +242,25 @@ export async function generateAgreementPDF(transaction, membership, membershipPl
       // const taxAmount = subtotal * (taxPercent / 100);
       // const total = subtotal + taxAmount;
 
-      const taxPercent = 11;
+      // Hitung pajak dan total (dengan metode mundur dari harga termasuk pajak)
+      /*const taxPercent = 11;
       const priceIncludeTax = parseFloat(membershipPlan.price) || 0;
       const discount = parseFloat(membership.discount_amount) || 0;
       const priceBeforeTax = priceIncludeTax / (1 + taxPercent / 100);
       const subtotal = priceBeforeTax - discount;
       const taxAmount = subtotal * (taxPercent / 100);
-      const total = subtotal + taxAmount;
+      const total = subtotal + taxAmount;*/
 
-      printCostRowRight('Pembayaran penuh', priceBeforeTax);
+      // Hitung total langsung - potongan harga
+      const price = parseFloat(membershipPlan.price) || 0;
+      const discount = parseFloat(membership.discount_amount) || 0;
+      const total = price - discount;
+
+      printCostRowRight('Pembayaran penuh', price);
       if (discount > 0) {
         printCostRowRight('Potongan harga', discount);
       }
-      printCostRowRight(`Pajak (${taxPercent}%)`, taxAmount);
+      // printCostRowRight(`Pajak (${taxPercent}%)`, taxAmount);
       
       doc.moveTo(rightBoxX + 5, costY + 15).lineTo(rightBoxX + rightBoxWidth - 5, costY + 15).stroke();
       costY += 5;

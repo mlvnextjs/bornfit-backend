@@ -153,6 +153,10 @@ export const transactionRepository = {
     const taxAmount = afterDiscount * (taxPercent / 100);
     const additionalFee = membership.additional_fee || 0;
     const totalAmount = afterDiscount + taxAmount + additionalFee;
+
+    // subtotal & totalAmount sudah termasuk pajak -> pakai ini sebagai total final
+    const subtotalFinal = priceIncludeTax;
+    const totalAmountFinal =  subtotalFinal - totalDiscount; // + additionalFee;
     
     // Item description
     const itemName = membershipPlan.name;
@@ -169,15 +173,15 @@ export const transactionRepository = {
         item_name: itemName,
         item_description: itemDescription,
         quantity: 1,
-        unit_price: subtotal,
+        unit_price: subtotalFinal,
         
-        subtotal: subtotal,
+        subtotal: subtotalFinal,
         discount_amount: totalDiscount,
         discount_percent: discountPercent,
         tax_amount: taxAmount,
         tax_percent: taxPercent,
         additional_fee: additionalFee,
-        total_amount: totalAmount,
+        total_amount: totalAmountFinal,
         
         payment_status: 'paid',
         payment_date: new Date(),
@@ -215,6 +219,9 @@ export const transactionRepository = {
     const subtotal = totalAmount / (1 + (taxPercent / 100));
     const taxAmount = totalAmount - subtotal;
 
+    const subTotalFinal = totalAmount;
+    const totalAmountFinal = subTotalFinal;
+
     
     // Item description
     const itemName = ptSessionPlan.name;
@@ -231,12 +238,12 @@ export const transactionRepository = {
         item_name: itemName,
         item_description: itemDescription,
         quantity: ptSessionPlan.max_session,
-        unit_price: subtotal,
+        unit_price: subTotalFinal,
         
-        subtotal: subtotal,
+        subtotal: subTotalFinal,
         tax_amount: taxAmount,
         tax_percent: taxPercent,
-        total_amount: totalAmount,
+        total_amount: totalAmountFinal,
         
         pt_name: trainerUser.name,
         
@@ -275,6 +282,9 @@ export const transactionRepository = {
     const taxPercent = 11;
     const subtotal = totalAmount / (1 + (taxPercent / 100));
     const taxAmount = totalAmount - subtotal;
+
+    const subTotalFinal = totalAmount;
+    const totalAmountFinal = subTotalFinal;
     
     // Item description
     const itemName = eventPlan.name;
@@ -295,12 +305,12 @@ export const transactionRepository = {
         item_name: itemName,
         item_description: itemDescription,
         quantity: 1,
-        unit_price: subtotal,
+        unit_price: subTotalFinal,
         
-        subtotal: subtotal,
+        subtotal: subTotalFinal,
         tax_amount: taxAmount,
         tax_percent: taxPercent,
-        total_amount: totalAmount,
+        total_amount: totalAmountFinal,
         
         pt_name: instructorName,
         
