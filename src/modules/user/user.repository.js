@@ -58,5 +58,26 @@ export const userRepository = {
   },
   delete: async (id) => {
     return await prisma.user.delete({ where: { id } });
+  },
+  findBirthdaysThisMonth: async ({ page = 1, limit = 10 } = {}) => {
+    const month = new Date().getMonth() + 1;
+
+    // ambil semua data dulu
+    const allUsers = await prisma.$queryRaw`
+      SELECT m.*, u.*
+      FROM membership m
+      JOIN "user" u ON u.id = m.user_id
+      WHERE EXTRACT(MONTH FROM u.date_of_birth) = ${month}
+      ORDER BY EXTRACT(DAY FROM u.date_of_birth) ASC
+    `;
+
+    const total = allUsers.length;
+
+    // pagination manual
+    const start = (page - 1) * limit;
+    const end = start + limit;
+    const users = allUsers.slice(start, end);
+
+    return { users, total, page, limit };
   }
 };

@@ -390,5 +390,32 @@ export const userController = {
     } catch (err) {
       return error(res, 'Failed to resend QR code', { detail: err.message }, 500);
     }
+  },
+
+  getBirthdaysThisMonth: async (req, res) => {
+    try {
+      const page = parseInt(req.query.page) || 1;
+      const limit = parseInt(req.query.limit) || 10;
+
+      const { users, total } = await userRepository.findBirthdaysThisMonth({ page, limit });
+
+      if (!users || users.length === 0) {
+        return success(res, 'No birthdays this month', {
+          users: [],
+          page,
+          limit,
+          total
+        });
+      }
+
+      return success(res, 'Birthdays fetched successfully', {
+        users,
+        page,
+        limit,
+        total
+      });
+    } catch (err) {
+      return error(res, 'Internal server error', { detail: err.message }, 500);
+    }
   }
 };

@@ -16,4 +16,6 @@ router.post('/qrcode/verify-email', authenticateJWT, userController.verifyEmail)
 router.post('/qrcode/send/:id', authenticateJWT, userController.sendQRCodeToEmail);
 router.post('/qrcode/resend/:id', authenticateJWT, userController.resendQRCode);
 
+router.get("/birthday/this-month", authenticateJWT, userController.getBirthdaysThisMonth);
+
 export default router;
