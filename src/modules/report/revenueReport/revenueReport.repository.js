@@ -556,13 +556,6 @@ export const revenueReportRepository = {
     // Get all PT sessions
     const ptSessions = await prisma.personalTrainerSession.findMany({
       where,
-      include: {
-        pt_session_plan: {
-          select: {
-            price: true
-          }
-        }
-      },
       select: {
         id: true,
         created_at: true,

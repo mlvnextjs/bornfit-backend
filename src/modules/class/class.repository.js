@@ -315,7 +315,7 @@ export const classRepository = {
 		});
 	},
 
-	findAllPaginated: async ({ page = 1, limit = 10, scheduleType = 'all', startDate, endDate, today }) => {
+	findAllPaginated: async ({ page = 1, limit = 10, scheduleType = 'all', startDate, endDate, today, orderBy }) => {
 		const skip = (page - 1) * limit;
 		
 		// Build where clause based on scheduleType filter
@@ -360,7 +360,7 @@ export const classRepository = {
 				instructor: true,
 				attendances: true
 			},
-			orderBy: { created_at: 'desc' }
+			orderBy
 		});
 		const total = await prisma.class.count({ where });
 		return {

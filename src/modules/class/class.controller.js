@@ -34,12 +34,19 @@ export const classController = {
 			const startDate = req.query.start_date;
 			const endDate = req.query.end_date;
 			const today = req.query.today === 'true';
+
+			const ORDERABLE_FIELDS = ['start_time', 'created_at'];
+			const orderByField = ORDERABLE_FIELDS.includes(req.query.orderBy)
+			? req.query.orderBy
+			: 'created_at';
+			const orderDir = req.query.orderDir === 'asc' ? 'asc' : 'desc';
+			const orderBy = { [orderByField]: orderDir };
 			
 			let result;
 			if (search) {
 				result = await classRepository.findBySearchPaginated(search, { page, limit, scheduleType, startDate, endDate, today });
 			} else {
-				result = await classRepository.findAllPaginated({ page, limit, scheduleType, startDate, endDate, today });
+				result = await classRepository.findAllPaginated({ page, limit, scheduleType, startDate, endDate, today, orderBy });
 			}
 			return success(res, 'Classes paginated fetched', result);
 		} catch (err) {
