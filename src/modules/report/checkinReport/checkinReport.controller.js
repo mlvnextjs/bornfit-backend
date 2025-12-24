@@ -7,7 +7,7 @@ export const checkinReportController = {
   // Get checkin data for table display
   async getData(req, res) {
     try {
-      const { user_id, start_date, end_date, page = 1, limit = 50 } = req.query;
+      const { user_id, start_date, end_date, page = 1, limit = 50, search = '' } = req.query;
       
       const checkins = await checkinReportRepository.getCheckinReport({
         user_id,
@@ -16,7 +16,7 @@ export const checkinReportController = {
       });
 
       // Format data untuk tabel
-      const formattedData = checkins.map(c => ({
+      let formattedData = checkins.map(c => ({
         id: c.id,
         user_id: c.user.qr_code,
         user_name: c.user.name,
@@ -28,6 +28,17 @@ export const checkinReportController = {
         latitude: c.latitude,
         longitude: c.longitude
       }));
+      if (search && search.trim() !== '') {
+        const searchLower = search.toLowerCase();
+        formattedData = formattedData.filter(item =>
+          (item.user_name && item.user_name.toLowerCase().includes(searchLower)) ||
+          (item.email && item.email.toLowerCase().includes(searchLower)) ||
+          (item.phone && item.phone.toLowerCase().includes(searchLower)) ||
+          (item.role && item.role.toLowerCase().includes(searchLower)) ||
+          (item.location && item.location.toLowerCase().includes(searchLower)) ||
+          (item.status && item.status.toLowerCase().includes(searchLower))
+        );
+      }
 
       // Simple pagination
       const pageNum = Number(page);
@@ -139,10 +150,10 @@ export const checkinReportController = {
         'Email': c.user.email,
         'Phone': c.user.phone,
         'Role': c.user.role,
-        'Checkin Time': new Date(c.checkin_time).toLocaleString('id-ID'),
+        'Checkin Time': c.checkin_time ? new Date(c.checkin_time).toLocaleString('id-ID', { timeZone: 'UTC' }) : '-',
         'Latitude': c.latitude || '-',
         'Longitude': c.longitude || '-',
-        'Created At': new Date(c.created_at).toLocaleString('id-ID')
+        'Created At': c.created_at ? new Date(c.created_at).toLocaleString('id-ID', { timeZone: 'UTC' }) : '-',
       }));
 
       // Convert to CSV

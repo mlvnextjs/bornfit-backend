@@ -22,7 +22,7 @@ export const classReportController = {
   // Get Class data for table display
   async getData(req, res) {
     try {
-      const { start_date, end_date, event_plan_id, instructor_id, class_type, page = 1, limit = 50 } = req.query;
+      const { start_date, end_date, event_plan_id, instructor_id, class_type, page = 1, limit = 50, search = '' } = req.query;
 
       const classes = await classReportRepository.getClasses({
         start_date,
@@ -33,7 +33,7 @@ export const classReportController = {
       });
 
       // Format data untuk tabel
-      const formattedData = classes.map(c => {
+      let formattedData = classes.map(c => {
         const checkedInCount = c.attendances.filter(a => a.status === 'checked_in').length;
         const bookedCount = c.attendances.filter(a => a.status === 'booked').length;
         const cancelledCount = c.attendances.filter(a => a.status === 'cancelled').length;
@@ -62,6 +62,18 @@ export const classReportController = {
           notes: c.notes
         };
       });
+
+      // Filter by search if provided
+      if (search && search.trim() !== '') {
+        const searchLower = search.toLowerCase();
+        formattedData = formattedData.filter(item =>
+          (item.class_name && item.class_name.toLowerCase().includes(searchLower)) ||
+          (item.event_plan_name && item.event_plan_name.toLowerCase().includes(searchLower)) ||
+          (item.instructor_name && item.instructor_name.toLowerCase().includes(searchLower)) ||
+          (item.instructor_email && item.instructor_email.toLowerCase().includes(searchLower)) ||
+          (item.class_type && item.class_type.toLowerCase().includes(searchLower))
+        );
+      }
 
       // Simple pagination
       const pageNum = Number(page);

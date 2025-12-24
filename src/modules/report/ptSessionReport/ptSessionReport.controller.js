@@ -22,7 +22,7 @@ export const ptSessionReportController = {
   // Get PT Session data for table display
   async getData(req, res) {
     try {
-      const { start_date, end_date, user_member_id, user_pt_id, pt_session_plan_id, status, page = 1, limit = 50 } = req.query;
+      const { start_date, end_date, user_member_id, user_pt_id, pt_session_plan_id, status, page = 1, limit = 50, search = '' } = req.query;
 
       const bookings = await ptSessionReportRepository.getPTSessionBookings({
         start_date,
@@ -34,7 +34,7 @@ export const ptSessionReportController = {
       });
 
       // Format data untuk tabel
-      const formattedData = bookings.map(b => ({
+      let formattedData = bookings.map(b => ({
         id: b.id,
         booking_id: b.id,
         member_name: b.user_member.name,
@@ -52,6 +52,18 @@ export const ptSessionReportController = {
         status: b.status,
         created_at: b.created_at
       }));
+
+      if (search && search.trim() !== '') {
+        const searchLower = search.toLowerCase();
+        formattedData = formattedData.filter(item =>
+          (item.member_name && item.member_name.toLowerCase().includes(searchLower)) ||
+          (item.member_email && item.member_email.toLowerCase().includes(searchLower)) ||
+          (item.trainer_name && item.trainer_name.toLowerCase().includes(searchLower)) ||
+          (item.trainer_email && item.trainer_email.toLowerCase().includes(searchLower)) ||
+          (item.plan_name && item.plan_name.toLowerCase().includes(searchLower)) ||
+          (item.status && item.status.toLowerCase().includes(searchLower))
+        );
+      }
 
       // Simple pagination
       const pageNum = Number(page);

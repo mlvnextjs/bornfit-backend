@@ -43,4 +43,7 @@ router.get('/daily/excel', revenueReportController.exportDailyRevenueExcel);
 router.get('/by-plan/csv', revenueReportController.exportRevenueByPlanCSV);
 router.get('/by-plan/excel', revenueReportController.exportRevenueByPlanExcel);
 
+router.get('/payment-all/csv', revenueReportController.exportPaymentAllCSV);
+router.get('/payment-all/excel', revenueReportController.exportPaymentAllExcel);
+
 export default router;

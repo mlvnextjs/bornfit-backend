@@ -729,5 +729,206 @@ export const revenueReportRepository = {
     });
 
     return result.sort((a, b) => b.total_revenue - a.total_revenue);
+  },
+
+  async getAllPayments({ start_date, end_date } = {}) {
+    // Membership payments
+    const memberships = await prisma.membership.findMany({
+      where: {
+        ...(start_date && { created_at: { gte: new Date(start_date) } }),
+        ...(end_date && { created_at: { lte: new Date(new Date(end_date).setHours(23,59,59,999)) } })
+      },
+      include: {
+        user: true,
+        membershipPlan: true
+      }
+    });
+
+    // Freeze payments
+    const freezes = await prisma.membershipFreeze.findMany({
+      where: {
+        ...(start_date && { created_at: { gte: new Date(start_date) } }),
+        ...(end_date && { created_at: { lte: new Date(new Date(end_date).setHours(23,59,59,999)) } })
+      },
+      include: {
+        membership: { include: { user: true, membershipPlan: true } }
+      }
+    });
+
+    // Transfer payments
+    const transfers = await prisma.membershipTransfer.findMany({
+      where: {
+        ...(start_date && { created_at: { gte: new Date(start_date) } }),
+        ...(end_date && { created_at: { lte: new Date(new Date(end_date).setHours(23,59,59,999)) } })
+      },
+      include: {
+        fromUser: true,
+        toUser: true,
+        fromMembership: { include: { membershipPlan: true } },
+        // created_by: true
+      }
+    });
+
+    // Class purchase payments
+    const classPurchases = await prisma.classPurchase.findMany({
+      where: {
+        ...(start_date && { purchase_date: { gte: new Date(start_date) } }),
+        ...(end_date && { purchase_date: { lte: new Date(new Date(end_date).setHours(23,59,59,999)) } })
+      },
+      include: {
+        user: true,
+        class: { include: { event_plan: true, instructor: true } },
+        // created_by: true
+      }
+    });
+
+    // PT session payments
+    const ptSessions = await prisma.personalTrainerSession.findMany({
+      where: {
+        ...(start_date && { created_at: { gte: new Date(start_date) } }),
+        ...(end_date && { created_at: { lte: new Date(new Date(end_date).setHours(23,59,59,999)) } })
+      },
+      include: {
+        user_member: true,
+        user_pt: true,
+        pt_session_plan: true,
+        // created_by: true
+      }
+    });
+
+    // Map all to payment.json format
+    const payments = [];
+
+    // Membership
+    memberships.forEach(m => {
+      payments.push({
+        'Sale Date': m.created_at ? m.created_at.toISOString().split('T')[0] : '',
+        'Payment Date': m.created_at ? m.created_at.toISOString().split('T')[0] : '',
+        "Member's Most Recent Membership ID": m.id,
+        "Member Club Name": '',
+        "Member ID": m.user?.id || '',
+        "Name": m.user?.name || '',
+        "Membership Type Category Name": m.membershipPlan?.name || '',
+        "Membership-Type Name": m.membershipPlan?.name || '',
+        "Payment Origin": 'Membership',
+        "Payment Details": `Membership Category: ${m.membershipPlan?.name || ''}`,
+        "Payment Method": m.payment_method || '',
+        "Payment Staff Name": m.created_by || '',
+        "Sales Rep": m.sales_rep || '',
+        "Personal Trainer": '',
+        "Payment Amount (Rp)": m.final_price || 0,
+        "Tax Paid (Rp)": m.tax_paid || 0,
+        "Is New Member": m.is_new_member ? 'True' : 'False',
+        "First Ongoing Membership's End Date": '',
+        "Member's Most Recent Membership Expiry Date": '',
+        "Member's Most Recent Membership Start Date": ''
+      });
+    });
+
+    // Freeze
+    freezes.forEach(f => {
+      payments.push({
+        'Sale Date': f.created_at ? f.created_at.toISOString().split('T')[0] : '',
+        'Payment Date': f.created_at ? f.created_at.toISOString().split('T')[0] : '',
+        "Member's Most Recent Membership ID": f.membership?.id || '',
+        "Member Club Name": '',
+        "Member ID": f.membership?.user?.id || '',
+        "Name": f.membership?.user?.name || '',
+        "Membership Type Category Name": f.membership?.membershipPlan?.name || '',
+        "Membership-Type Name": f.membership?.membershipPlan?.name || '',
+        "Payment Origin": 'Freeze',
+        "Payment Details": `Freeze Fee`,
+        "Payment Method": f.payment_method || '',
+        "Payment Staff Name": f.created_by || '',
+        "Sales Rep": '',
+        "Personal Trainer": '',
+        "Payment Amount (Rp)": f.fee || 0,
+        "Tax Paid (Rp)": 0,
+        "Is New Member": '',
+        "First Ongoing Membership's End Date": '',
+        "Member's Most Recent Membership Expiry Date": '',
+        "Member's Most Recent Membership Start Date": ''
+      });
+    });
+
+    // Transfer
+    transfers.forEach(t => {
+      payments.push({
+        'Sale Date': t.created_at ? t.created_at.toISOString().split('T')[0] : '',
+        'Payment Date': t.created_at ? t.created_at.toISOString().split('T')[0] : '',
+        "Member's Most Recent Membership ID": t.fromMembership?.id || '',
+        "Member Club Name": '',
+        "Member ID": t.fromUser?.id || '',
+        "Name": t.fromUser?.name || '',
+        "Membership Type Category Name": t.fromMembership?.membershipPlan?.name || '',
+        "Membership-Type Name": t.fromMembership?.membershipPlan?.name || '',
+        "Payment Origin": 'Transfer',
+        "Payment Details": `Transfer Fee`,
+        "Payment Method": t.payment_method || '',
+        "Payment Staff Name": t.created_by?.name || '',
+        "Sales Rep": '',
+        "Personal Trainer": '',
+        "Payment Amount (Rp)": t.fee || 0,
+        "Tax Paid (Rp)": 0,
+        "Is New Member": '',
+        "First Ongoing Membership's End Date": '',
+        "Member's Most Recent Membership Expiry Date": '',
+        "Member's Most Recent Membership Start Date": ''
+      });
+    });
+
+    // Class Purchase
+    classPurchases.forEach(cp => {
+      payments.push({
+        'Sale Date': cp.purchase_date ? cp.purchase_date.toISOString().split('T')[0] : '',
+        'Payment Date': cp.purchase_date ? cp.purchase_date.toISOString().split('T')[0] : '',
+        "Member's Most Recent Membership ID": '',
+        "Member Club Name": '',
+        "Member ID": cp.user?.id || '',
+        "Name": cp.user?.name || '',
+        "Membership Type Category Name": '',
+        "Membership-Type Name": '',
+        "Payment Origin": 'Class Purchase',
+        "Payment Details": cp.class?.event_plan?.name || '',
+        "Payment Method": cp.payment_method || '',
+        "Payment Staff Name": cp.created_by?.name || '',
+        "Sales Rep": '',
+        "Personal Trainer": cp.class?.instructor?.name || '',
+        "Payment Amount (Rp)": cp.price || 0,
+        "Tax Paid (Rp)": 0,
+        "Is New Member": '',
+        "First Ongoing Membership's End Date": '',
+        "Member's Most Recent Membership Expiry Date": '',
+        "Member's Most Recent Membership Start Date": ''
+      });
+    });
+
+    // PT Session
+    ptSessions.forEach(pts => {
+      payments.push({
+        'Sale Date': pts.created_at ? pts.created_at.toISOString().split('T')[0] : '',
+        'Payment Date': pts.created_at ? pts.created_at.toISOString().split('T')[0] : '',
+        "Member's Most Recent Membership ID": '',
+        "Member Club Name": '',
+        "Member ID": pts.user_member?.id || '',
+        "Name": pts.user_member?.name || '',
+        "Membership Type Category Name": '',
+        "Membership-Type Name": pts.pt_session_plan?.name || '',
+        "Payment Origin": 'PT Session',
+        "Payment Details": pts.pt_session_plan?.name || '',
+        "Payment Method": pts.payment_method || '',
+        "Payment Staff Name": pts.created_by?.name || '',
+        "Sales Rep": '',
+        "Personal Trainer": pts.user_pt?.name || '',
+        "Payment Amount (Rp)": pts.pt_session_plan?.price || 0,
+        "Tax Paid (Rp)": 0,
+        "Is New Member": '',
+        "First Ongoing Membership's End Date": '',
+        "Member's Most Recent Membership Expiry Date": '',
+        "Member's Most Recent Membership Start Date": ''
+      });
+    });
+
+    return payments;
   }
 };

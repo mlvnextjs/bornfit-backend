@@ -7,8 +7,8 @@ export const revenueReportController = {
   // Get revenue data for table display (combined all revenue sources)
   async getData(req, res) {
     try {
-      const { start_date, end_date, page = 1, limit = 50 } = req.query;
-      
+      const { start_date, end_date, page = 1, limit = 50, search = '' } = req.query;
+
       // Get all revenue sources
       const [memberships, freezes, transfers, classPurchases, ptSessions] = await Promise.all([
         revenueReportRepository.getMembershipRevenue({ start_date, end_date }),
@@ -19,7 +19,7 @@ export const revenueReportController = {
       ]);
 
       // Format and combine all revenue data
-      const formattedData = [
+      let formattedData = [
         ...memberships.filter(m => m.user).map(m => ({
           id: `M-${m.id}`,
           type: 'Membership',
@@ -89,6 +89,17 @@ export const revenueReportController = {
           }
         }))
       ];
+
+      // Filter by search if provided
+      if (search && search.trim() !== '') {
+        const searchLower = search.toLowerCase();
+        formattedData = formattedData.filter(item =>
+          (item.customer_name && item.customer_name.toLowerCase().includes(searchLower)) ||
+          (item.customer_email && item.customer_email.toLowerCase().includes(searchLower)) ||
+          (item.type && item.type.toLowerCase().includes(searchLower)) ||
+          (item.description && item.description.toLowerCase().includes(searchLower))
+        );
+      }
 
       // Sort by date descending
       formattedData.sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -872,6 +883,58 @@ export const revenueReportController = {
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       
+      res.end(buffer);
+    } catch (err) {
+      return error(res, err.message, null, 500);
+    }
+  },
+
+  async exportPaymentAllCSV(req, res) {
+    try {
+      const { start_date, end_date } = req.query;
+      const data = await revenueReportRepository.getAllPayments({ start_date, end_date });
+      if (!data || !Array.isArray(data) || data.length === 0) {
+        return error(res, 'No payment data found', null, 404);
+      }
+      // Convert to CSV
+      const parser = new Parser();
+      const csv = parser.parse(data);
+      // Set headers untuk download
+      const filename = `all-payment-${new Date().toISOString().split('T')[0]}.csv`;
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.write('\uFEFF');
+      res.end(csv);
+    } catch (err) {
+      return error(res, err.message, null, 500);
+    }
+  },
+
+  async exportPaymentAllExcel(req, res) {
+    try {
+      const { start_date, end_date } = req.query;
+      const data = await revenueReportRepository.getAllPayments({ start_date, end_date });
+      if (!data || !Array.isArray(data) || data.length === 0) {
+        return error(res, 'No payment data found', null, 404);
+      }
+      // Create workbook dan worksheet
+      const wb = xlsx.utils.book_new();
+      const ws = xlsx.utils.json_to_sheet(data);
+
+      // Optionally set column widths (auto or custom)
+      if (data.length > 0) {
+        ws['!cols'] = Object.keys(data[0]).map(() => ({ wch: 20 }));
+      }
+
+      xlsx.utils.book_append_sheet(wb, ws, 'All Payments');
+
+      // Generate buffer
+      const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+      // Set headers untuk download
+      const filename = `all-payment-${new Date().toISOString().split('T')[0]}.xlsx`;
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.end(buffer);
     } catch (err) {
       return error(res, err.message, null, 500);

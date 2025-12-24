@@ -7,7 +7,7 @@ export const membershipReportController = {
   // Get membership data for table display
   async getData(req, res) {
     try {
-      const { status, membership_plan_id, start_date, end_date, page = 1, limit = 50 } = req.query;
+      const { status, membership_plan_id, start_date, end_date, page = 1, limit = 50, search = '' } = req.query;
       
       const memberships = await membershipReportRepository.getMembershipReport({
         status,
@@ -17,7 +17,7 @@ export const membershipReportController = {
       });
 
       // Format data untuk tabel
-      const formattedData = memberships.map(m => ({
+      let formattedData = memberships.map(m => ({
         id: m.id,
         member_id: m.user.qr_code,
         member_name: m.user.name,
@@ -34,6 +34,17 @@ export const membershipReportController = {
         created_at: m.created_at,
         created_by: m.created_by
       }));
+
+      if (search && search.trim() !== '') {
+        const searchLower = search.toLowerCase();
+        formattedData = formattedData.filter(item =>
+          (item.member_name && item.member_name.toLowerCase().includes(searchLower)) ||
+          (item.email && item.email.toLowerCase().includes(searchLower)) ||
+          (item.membership_plan && item.membership_plan.toLowerCase().includes(searchLower)) ||
+          (item.phone && item.phone.toLowerCase().includes(searchLower)) ||
+          (item.plan_level && item.plan_level.toLowerCase().includes(searchLower))
+        );
+      }
 
       // Simple pagination
       const pageNum = Number(page);
