@@ -130,12 +130,16 @@ export async function getSchedulesByDateRange(req, res) {
  */
 export async function createStaffSchedule(req, res) {
   try {
-    const adminEmail = req.user?.email || 'system';
+    const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+    const nowUtc = new Date();
+    const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
     
     const data = {
       ...req.body,
-      created_by: adminEmail,
-      updated_by: adminEmail,
+      created_by: auth_user_id,
+      updated_by: auth_user_id,
+      created_at: nowWib,
+      updated_at: nowWib,
     };
     
     const schedule = await staffScheduleRepository.createStaffSchedule(data);
@@ -162,10 +166,14 @@ export async function updateStaffSchedule(req, res) {
   try {
     const { id } = req.params;
     const adminEmail = req.user?.email || 'system';
+    const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+    const nowUtc = new Date();
+    const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
     
     const data = {
       ...req.body,
-      updated_by: adminEmail,
+      updated_by: auth_user_id,
+      updated_at: nowWib,
     };
     
     const schedule = await staffScheduleRepository.updateStaffSchedule(id, data);

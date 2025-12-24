@@ -41,14 +41,19 @@ export const classPurchaseController = {
     try {
       const { user_id, class_id, price } = req.body;
       const user = req.user;
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       
       // Prepare data - only send required fields
       const purchaseData = {
         user_id: Number(user_id),
         class_id: Number(class_id),
         price: Number(price),
-        created_by: user?.name || null,
-        updated_by: user?.name || null,
+        created_by: auth_user_id,
+        updated_by: auth_user_id,
+        created_at: nowWib,
+        updated_at: nowWib,
       };
       
       // purchase_date has @default(now()) in schema, so don't send it
@@ -70,6 +75,8 @@ export const classPurchaseController = {
           user: purchaseUser,
           adminName: user?.name || 'Admin',
           adminEmail: user?.email || process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
+          createdBy: auth_user_id,
+          updatedBy: auth_user_id,
         });
         
         // Generate Invoice PDF
@@ -135,7 +142,7 @@ export const classPurchaseController = {
         flag_name: `create class purchase for user: ${purchaseUser?.name || user_id}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         ip_address: getClientIp(req),
         user_agent: getUserAgent(req),
@@ -154,7 +161,11 @@ export const classPurchaseController = {
       }
       
       const user = req.user;
-      const data = { ...req.body, updated_by: user?.name || null };
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+
+      const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
       const updated = await classPurchaseRepository.update(req.params.id, data);
       
       // Log audit trail
@@ -170,7 +181,7 @@ export const classPurchaseController = {
         flag_name: `update class purchase for user: ${purchaseUser?.name || updated.user_id}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         changes,
         ip_address: getClientIp(req),

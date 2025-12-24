@@ -125,8 +125,15 @@ export const personalTrainerSessionController = {
     try {
       const data = req.body;
       const user = req.user;
-      data.created_by = user?.name || null;
-      data.updated_by = user?.name || null;
+
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      data.created_by = auth_user_id;
+      data.updated_by = auth_user_id;
+
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+      data.created_at = nowWib;
+      data.updated_at = nowWib;
 
       let planName = '';
       let ptName = '';
@@ -184,6 +191,8 @@ export const personalTrainerSessionController = {
           trainerUser: trainerUser,
           adminName: user?.name || 'Admin',
           adminEmail: user?.email || process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
+          createdBy: auth_user_id,
+          updatedBy: auth_user_id,
         });
         
         // Generate Invoice PDF
@@ -248,7 +257,7 @@ export const personalTrainerSessionController = {
         flag_name: `create PT session for member: ${memberName} with trainer: ${ptName}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         ip_address: getClientIp(req),
         user_agent: getUserAgent(req),
@@ -262,7 +271,10 @@ export const personalTrainerSessionController = {
   update: async (req, res) => {
     try {
           const user = req.user;
-          const data = { ...req.body, updated_by: user?.name || null };
+          const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+          const nowUtc = new Date();
+          const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+          const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
 
           const oldSession = await personalTrainerSessionRepository.findById(req.params.id);
           let planName = '';
@@ -318,7 +330,7 @@ export const personalTrainerSessionController = {
             flag_name: `update PT session: ${updated.name}`,
             user_name: req.user?.name || 'system',
             user_email: req.user?.email || null,
-            user_id: req.user?.id || null,
+            user_id: auth_user_id,
             request_body: req.body,
             changes,
             ip_address: getClientIp(req),
@@ -361,6 +373,9 @@ export const personalTrainerSessionController = {
   book: async (req, res) => {
     try {
       const user = req.user; // dari authenticateJWT
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
       const { pt_session_plan_id, user_pt_id, user_member_id, booking_start } = req.body;
         if (!pt_session_plan_id || !user_pt_id || !user_member_id || !booking_start) {
           return res.status(400).json({ message: 'pt_session_plan_id, user_pt_id, user_member_id, and booking_start are required' });
@@ -389,8 +404,10 @@ export const personalTrainerSessionController = {
           status: 'active',
           booking_start: startDate,
           booking_end: endDate,
-          created_by: user?.name || null,
-          updated_by: user?.name || null,
+          created_at: nowWib,
+          created_by: auth_user_id,
+          updated_by: auth_user_id,
+          updated_at: nowWib,
         });
         res.status(201).json(newSession);
     } catch (err) {
@@ -402,8 +419,16 @@ export const personalTrainerSessionController = {
     try {
       const data = req.body;
       const user = req.user;
-      data.created_by = user?.name || null;
-      data.updated_by = user?.name || null;
+      
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+      data.created_at = nowWib;
+      data.updated_at = nowWib;
+
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      data.created_by = auth_user_id;
+      data.updated_by = auth_user_id;
+
       // Ambil plan baru
       const plan = await import('../ptsessionplan/ptsessionplan.repository.js').then(mod => mod.ptSessionPlanRepository.findById(data.pt_session_plan_id));
       if (!plan) return res.status(404).json({ message: 'PT session plan not found' });
@@ -468,7 +493,7 @@ export const personalTrainerSessionController = {
         flag_name: `renew PT session for member: ${memberName} with plan: ${planName}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         ip_address: getClientIp(req),
         user_agent: getUserAgent(req),

@@ -41,8 +41,14 @@ export const membershipPlanController = {
   create: async (req, res) => {
     try {
       const data = req.body;
-      data.created_by = req.user?.name || null;
-      data.updated_by = req.user?.name || null;
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+
+      data.created_by = auth_user_id;
+      data.updated_by = auth_user_id;
+      data.created_at = nowWib;
+      data.updated_at = nowWib;
       const newPlan = await membershipPlanRepository.create(data);
       
       // Log audit trail
@@ -53,7 +59,7 @@ export const membershipPlanController = {
         flag_name: `insert membership plan: ${newPlan.name}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         ip_address: getClientIp(req),
         user_agent: getUserAgent(req),
@@ -71,7 +77,10 @@ export const membershipPlanController = {
         return error(res, 'Membership plan not found', null, 404);
       }
       
-      const data = { ...req.body, updated_by: req.user?.name || null };
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+      const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
       const updated = await membershipPlanRepository.update(req.params.id, data);
       
       // Log audit trail
@@ -86,7 +95,7 @@ export const membershipPlanController = {
         flag_name: `update price/info membership plan: ${updated.name}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         changes,
         ip_address: getClientIp(req),

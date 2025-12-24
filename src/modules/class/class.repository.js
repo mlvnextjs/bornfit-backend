@@ -15,8 +15,12 @@ const generateRecurringClasses = async (parentData) => {
 		recurrence_end_time,
 		valid_from,
 		valid_until,
+		created_at,
 		created_by,
+		updated_at,
+		updated_by,
 		class_date,
+		event,
 	} = parentData;
 
 	// Parse recurrence_days (e.g., ["monday","wednesday","friday"])
@@ -59,21 +63,44 @@ const generateRecurringClasses = async (parentData) => {
 			endTime.setHours(parseInt(endHour), parseInt(endMinute), 0, 0);
 			endTime.setHours(endTime.getHours() + 7); // <-- Tambah 7
 
-			classInstances.push({
-				event_plan_id,
-				instructor_id,
-				name,
-				class_date: startTime,
-				start_time: startTime,
-				end_time: endTime,
-				class_type,
-				notes,
-				is_recurring: false, // child classes are not recurring themselves
-				valid_from,
-				valid_until,
-				created_at: new Date(),
-				updated_at: new Date(),
-			});
+			if (event === "create") {
+				classInstances.push({
+					event_plan_id,
+					instructor_id,
+					name,
+					class_date: startTime,
+					start_time: startTime,
+					end_time: endTime,
+					class_type,
+					notes,
+					is_recurring: false, // child classes are not recurring themselves
+					valid_from,
+					valid_until,
+					created_at,
+					created_by,
+					updated_at,
+					updated_by,
+				});
+			}
+			if (event === "update") {
+				classInstances.push({
+					event_plan_id,
+					instructor_id,
+					name,
+					class_date: startTime,
+					start_time: startTime,
+					end_time: endTime,
+					class_type,
+					notes,
+					is_recurring: false, // child classes are not recurring themselves
+					valid_from,
+					valid_until,
+					created_at,
+					created_by,
+					updated_at,
+					updated_by,
+				});
+			}
 		}
 
 		// Move to next day
@@ -207,6 +234,7 @@ export const classRepository = {
 	},
 
 	create: async (data) => {
+		const event = "create";
 		// If recurring, create parent + generate child classes
 		if (data.is_recurring) {
 			// Create parent class (template)
@@ -223,6 +251,7 @@ export const classRepository = {
 			const childClasses = await generateRecurringClasses({
 				...data,
 				parent_class_id: parentClass.id,
+				event: event,
 			});
 
 			// Bulk insert child classes
@@ -243,6 +272,7 @@ export const classRepository = {
 	},
 
 	update: async (id, data) => {
+		const event = "update";
 		const existingClass = await prisma.class.findUnique({
 			where: { id: Number(id) },
 		});
@@ -273,6 +303,7 @@ export const classRepository = {
 			const childClasses = await generateRecurringClasses({
 				...data,
 				parent_class_id: updatedParent.id,
+				event: event,
 			});
 
 			if (childClasses.length > 0) {

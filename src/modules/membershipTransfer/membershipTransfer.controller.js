@@ -66,8 +66,9 @@ export const membershipTransferController = {
   create: async (req, res) => {
     try {
       const data = req.body;
-      data.created_by = req.user?.name || null;
-      data.updated_by = req.user?.name || null;
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      data.created_by = auth_user_id;
+      data.updated_by = auth_user_id;
       
       // Audit columns WIB
       const nowUtc = new Date();
@@ -116,7 +117,7 @@ export const membershipTransferController = {
         flag_name: `request membership transfer from user ID: ${data.from_user_id} to user ID: ${data.to_user_id}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         ip_address: getClientIp(req),
         user_agent: getUserAgent(req),
@@ -130,11 +131,12 @@ export const membershipTransferController = {
   
   update: async (req, res) => {
     try {
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
       const nowUtc = new Date();
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       const data = { 
         ...req.body, 
-        updated_by: req.user?.name || null, 
+        updated_by: auth_user_id,
         updated_at: nowWib 
       };
       
@@ -157,7 +159,7 @@ export const membershipTransferController = {
         flag_name: `update membership transfer status to ${updated.status || transfer.status}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         changes,
         ip_address: getClientIp(req),
@@ -202,6 +204,7 @@ export const membershipTransferController = {
   // Approve transfer - ini yang akan membuat membership baru untuk to_user
   approve: async (req, res) => {
     try {
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
       const transfer = await membershipTransferRepository.findById(req.params.id);
       if (!transfer) {
         return error(res, 'Membership transfer not found', null, 404);
@@ -224,7 +227,7 @@ export const membershipTransferController = {
         status: 'expired',
         is_active: false,
         note: `Transferred to ${toUser.name} (ID: ${toUser.id}) on ${nowWib.toLocaleDateString('id-ID')}. Original period: ${new Date(fromMembership.start_date).toLocaleDateString('id-ID')} - ${new Date(fromMembership.end_date).toLocaleDateString('id-ID')}`,
-        updated_by: req.user?.name || null,
+        updated_by: auth_user_id,
         updated_at: nowWib
       });
       
@@ -241,8 +244,8 @@ export const membershipTransferController = {
         is_active: true,
         note: `Transferred from ${fromUser.name} (ID: ${fromUser.id}) on ${nowWib.toLocaleDateString('id-ID')}. Original period: ${new Date(fromMembership.start_date).toLocaleDateString('id-ID')} - ${new Date(fromMembership.end_date).toLocaleDateString('id-ID')}. Transfer fee: Rp ${(transfer.fee || 0).toLocaleString('id-ID')}`,
         previous_membership_id: transfer.from_membership_id, // Link ke membership lama
-        created_by: req.user?.name || null,
-        updated_by: req.user?.name || null,
+        created_by: auth_user_id,
+        updated_by: auth_user_id,
         created_at: nowWib,
         updated_at: nowWib
       });
@@ -251,9 +254,9 @@ export const membershipTransferController = {
       const updatedTransfer = await membershipTransferRepository.update(req.params.id, {
         status: 'completed',
         to_membership_id: newMembership.id,
-        approved_by: req.user?.name || null,
+        approved_by: auth_user_id,
         approved_at: nowWib,
-        updated_by: req.user?.name || null,
+        updated_by: auth_user_id,
         updated_at: nowWib
       });
       
@@ -268,7 +271,7 @@ export const membershipTransferController = {
         flag_name: `approve membership transfer from ${fromUser.name} to ${toUser.name}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: { transfer_id: req.params.id, action: 'approve' },
         changes: { before: transfer, after: updatedTransfer },
         ip_address: getClientIp(req),
@@ -284,6 +287,7 @@ export const membershipTransferController = {
   // Reject transfer
   reject: async (req, res) => {
     try {
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
       const transfer = await membershipTransferRepository.findById(req.params.id);
       if (!transfer) {
         return error(res, 'Membership transfer not found', null, 404);
@@ -298,7 +302,7 @@ export const membershipTransferController = {
       
       const updated = await membershipTransferRepository.update(req.params.id, {
         status: 'cancelled',
-        updated_by: req.user?.name || null,
+        updated_by: auth_user_id,
         updated_at: nowWib
       });
       
@@ -313,7 +317,7 @@ export const membershipTransferController = {
         flag_name: `reject membership transfer request`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: { transfer_id: req.params.id, action: 'reject' },
         changes: { before: transfer, after: updated },
         ip_address: getClientIp(req),

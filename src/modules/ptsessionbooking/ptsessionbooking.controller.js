@@ -51,6 +51,9 @@ export const ptsessionBookingController = {
   create: async (req, res) => {
     try {
       const { user_member_id, personal_trainer_session_id, booking_time, status } = req.body;
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      const created_by = auth_user_id;
+      const updated_by = auth_user_id;
       // Pastikan user_member_id sudah pernah membuat PersonalTrainerSession
       const memberSession = await prisma.personalTrainerSession.findFirst({
         where: { user_member_id }
@@ -135,6 +138,8 @@ export const ptsessionBookingController = {
         personal_trainer_session_id,
         booking_time,
         status,
+        created_by,
+        updated_by,
       });
       
       // Get member name for audit log
@@ -148,7 +153,7 @@ export const ptsessionBookingController = {
         flag_name: `create PT session booking for user: ${member?.name || user_member_id}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         ip_address: getClientIp(req),
         user_agent: getUserAgent(req),
@@ -163,21 +168,27 @@ export const ptsessionBookingController = {
   update: async (req, res) => {
     try {
       const { personal_trainer_session_id, booking_time, status, user_member_id } = req.body;
-      // Get existing booking before update
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+
       const existing = await ptsessionBookingRepository.findById(req.params.id);
       if (!existing) {
         return error(res, 'PT session booking not found', null, 404);
       }
-      
+
       // Jika status diubah menjadi cancelled, lewati semua validasi quota dan bentrok waktu
       if (status === 'cancelled' || status === 'completed') {
-        const updated = await ptsessionBookingRepository.update(req.params.id, {
+        const updatePayload = {
           ...req.body,
-        });
-        
+          updated_by: auth_user_id,
+          updated_at: nowWib,
+        };
+        const updated = await ptsessionBookingRepository.update(req.params.id, updatePayload);
+
         // Get member name for audit log
         const member = await prisma.user.findUnique({ where: { id: updated.user_member_id } });
-        
+
         // Log audit trail
         const changes = {
           before: existing,
@@ -190,13 +201,13 @@ export const ptsessionBookingController = {
           flag_name: `update PT session booking status to ${status} for user: ${member?.name || updated.user_member_id}`,
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
-          user_id: req.user?.id || null,
+          user_id: auth_user_id,
           request_body: req.body,
           changes,
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
         });
-        
+
         return success(res, 'PT session booking updated successfully', updated);
       }
       // ...existing code (validasi booking seperti sebelumnya)...
@@ -273,14 +284,17 @@ export const ptsessionBookingController = {
         return error(res, 'There is already an active booking for this time, plan, and trainer', null, 409);
       }
       // Update booking dengan plan id terbaru
-      const updated = await ptsessionBookingRepository.update(req.params.id, {
+      const updatePayload = {
         ...req.body,
         pt_session_plan_id,
-      });
-      
+        updated_by: auth_user_id,
+        updated_at: nowWib,
+      };
+      const updated = await ptsessionBookingRepository.update(req.params.id, updatePayload);
+
       // Get member name for audit log
       const member = await prisma.user.findUnique({ where: { id: updated.user_member_id } });
-      
+
       // Log audit trail
       const changes = {
         before: currentBooking,
@@ -293,13 +307,13 @@ export const ptsessionBookingController = {
         flag_name: `update PT session booking for user: ${member?.name || updated.user_member_id}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         changes,
         ip_address: getClientIp(req),
         user_agent: getUserAgent(req),
       });
-      
+
       return success(res, 'PT session booking updated successfully', updated);
     } catch (err) {
       return error(res, cleanPrismaError(err), null, 500);

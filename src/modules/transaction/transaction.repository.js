@@ -119,6 +119,8 @@ export const transactionRepository = {
     user,
     adminName,
     adminEmail,
+    createdBy,
+    updatedBy,
   }) => {
     const invoiceNumber = await transactionRepository.generateInvoiceNumber();
     
@@ -189,8 +191,8 @@ export const transactionRepository = {
         processed_by_name: adminName,
         processed_by_email: adminEmail,
         
-        created_by: adminName,
-        updated_by: adminName,
+        created_by: createdBy,
+        updated_by: updatedBy,
       },
     });
   },
@@ -205,6 +207,8 @@ export const transactionRepository = {
     trainerUser,
     adminName,
     adminEmail,
+    createdBy,
+    updatedBy,
   }) => {
     const invoiceNumber = await transactionRepository.generateInvoiceNumber();
     
@@ -253,8 +257,8 @@ export const transactionRepository = {
         processed_by_name: adminName,
         processed_by_email: adminEmail,
         
-        created_by: adminName,
-        updated_by: adminName,
+        created_by: createdBy,
+        updated_by: updatedBy,
       },
     });
   },
@@ -269,6 +273,8 @@ export const transactionRepository = {
     user,
     adminName,
     adminEmail,
+    createdBy,
+    updatedBy,
   }) => {
     const invoiceNumber = await transactionRepository.generateInvoiceNumber();
     
@@ -320,8 +326,8 @@ export const transactionRepository = {
         processed_by_name: adminName,
         processed_by_email: adminEmail,
         
-        created_by: adminName,
-        updated_by: adminName,
+        created_by: createdBy,
+        updated_by: updatedBy,
       },
     });
   },

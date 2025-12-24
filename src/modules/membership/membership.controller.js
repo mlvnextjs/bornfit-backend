@@ -114,8 +114,9 @@ export const membershipController = {
   create: async (req, res) => {
     try {
       const data = req.body;
-      data.created_by = req.user?.name || null;
-      data.updated_by = req.user?.name || null;
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      data.created_by = auth_user_id;
+      data.updated_by = auth_user_id;
       // Audit columns WIB
       const nowUtc = new Date();
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
@@ -136,7 +137,7 @@ export const membershipController = {
             is_active: false, 
             status: 'expired', // Expired karena di-upgrade
             note: `Upgraded to ${plan.name} on ${new Date().toLocaleDateString('id-ID')}`,
-            updated_by: req.user?.name || null 
+            updated_by: auth_user_id
           });
           
           // Set membership baru sebagai upgrade
@@ -232,6 +233,8 @@ export const membershipController = {
           user: newMembership.user,
           adminName: req.user?.name || 'Admin',
           adminEmail: req.user?.email || process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
+          createdBy: auth_user_id,
+          updatedBy: auth_user_id,
         });
         
         // Generate Invoice PDF
@@ -309,7 +312,7 @@ export const membershipController = {
         flag_name: `insert membership for user: ${newMembership.user?.name || data.user_id}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         ip_address: getClientIp(req),
         user_agent: getUserAgent(req),
@@ -326,14 +329,15 @@ export const membershipController = {
       // Audit columns WIB
       const nowUtc = new Date();
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
-      const data = { ...req.body, updated_by: req.user?.name || null, updated_at: nowWib };
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
       // Logic perpanjangan, upgrade, dan downgrade membership
       const plan = await membershipPlanRepository.findById(data.membership_plan_id);
       const currentMembership = await membershipRepository.findById(req.params.id);
       
       // Jika upgrade ke plan level lebih tinggi, nonaktifkan membership lama
       if (plan && currentMembership && plan.level > currentMembership.membershipPlan.level) {
-        await membershipRepository.update(currentMembership.id, { is_active: false, status: 'expired', updated_by: req.user?.name || null });
+        await membershipRepository.update(currentMembership.id, { is_active: false, status: 'expired' });
       }
       
       // Hitung end_date otomatis HANYA jika:
@@ -462,7 +466,7 @@ export const membershipController = {
         flag_name: `update membership for user: ${updated.user?.name || updated.user_id}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         changes,
         ip_address: getClientIp(req),
@@ -543,8 +547,9 @@ export const membershipController = {
   renewMembership: async (req, res) => {
     try {
       const data = req.body;
-      data.created_by = req.user?.name || null;
-      data.updated_by = req.user?.name || null;
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      data.created_by = auth_user_id;
+      data.updated_by = auth_user_id;
       // Audit columns WIB
       const nowUtc = new Date();
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);

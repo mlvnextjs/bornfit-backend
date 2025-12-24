@@ -61,8 +61,9 @@ export const membershipFreezeController = {
   create: async (req, res) => {
     try {
       const data = req.body;
-      data.created_by = req.user?.name || null;
-      data.updated_by = req.user?.name || null;
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+      data.created_by = auth_user_id;
+      data.updated_by = auth_user_id;
       
       // Audit columns WIB
       const nowUtc = new Date();
@@ -104,7 +105,7 @@ export const membershipFreezeController = {
         await membershipRepository.update(membership.id, {
           status: 'frozen',
           note: freezeNote,
-          updated_by: req.user?.name || null
+          updated_by: auth_user_id,
         });
       }
       
@@ -119,7 +120,7 @@ export const membershipFreezeController = {
         flag_name: `freeze membership for user: ${membership.user?.name || data.membership_id}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         ip_address: getClientIp(req),
         user_agent: getUserAgent(req),
@@ -135,9 +136,10 @@ export const membershipFreezeController = {
     try {
       const nowUtc = new Date();
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
       const data = { 
         ...req.body, 
-        updated_by: req.user?.name || null, 
+        updated_by: auth_user_id,
         updated_at: nowWib 
       };
       
@@ -169,7 +171,7 @@ export const membershipFreezeController = {
           status: 'active',
           end_date: newEndDate,
           note: unfreezeNote,
-          updated_by: req.user?.name || null
+          updated_by: auth_user_id,
         });
       } else if (data.status === 'active') {
         // Set membership ke frozen
@@ -178,7 +180,7 @@ export const membershipFreezeController = {
         await membershipRepository.update(freeze.membership_id, {
           status: 'frozen',
           note: freezeNote,
-          updated_by: req.user?.name || null
+          updated_by: auth_user_id,
         });
       }
       
@@ -199,7 +201,7 @@ export const membershipFreezeController = {
         flag_name: `update freeze status to ${updated.status}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: req.body,
         changes,
         ip_address: getClientIp(req),
@@ -244,6 +246,7 @@ export const membershipFreezeController = {
   // Unfreeze membership
   unfreeze: async (req, res) => {
     try {
+      const auth_user_id = req.user?.id ? String(req.user?.id) : null;
       const freeze = await membershipFreezeRepository.findById(req.params.id);
       if (!freeze) {
         return error(res, 'Membership freeze not found', null, 404);
@@ -259,7 +262,7 @@ export const membershipFreezeController = {
       const updated = await membershipFreezeRepository.update(req.params.id, {
         status: 'completed',
         unfreeze_at: nowWib,
-        updated_by: req.user?.name || null,
+        updated_by: auth_user_id,
         updated_at: nowWib
       });
       
@@ -279,7 +282,7 @@ export const membershipFreezeController = {
         status: 'active',
         end_date: newEndDate,
         note: unfreezeNote,
-        updated_by: req.user?.name || null
+        updated_by: auth_user_id,
       });
       
       // Enrich response
@@ -297,7 +300,7 @@ export const membershipFreezeController = {
         flag_name: `unfreeze membership for user: ${membership.user?.name || freeze.membership_id}`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
+        user_id: auth_user_id,
         request_body: { freeze_id: req.params.id, action: 'unfreeze' },
         changes,
         ip_address: getClientIp(req),

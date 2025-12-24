@@ -123,6 +123,10 @@ export const cancelBooking = async (req, res) => {
 		const member_id = req.user?.id;
 		if (!attendanceId || !member_id) return error(res, 'attendance_id dan member_id wajib diisi', null, 400);
 
+		const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+		const nowUtc = new Date();
+		const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+
 		// Cari attendance
 		const attendance = await prisma.classAttendance.findUnique({ where: { id: Number(attendanceId) } });
 		if (!attendance) return error(res, 'Booking tidak ditemukan', null, 404);
@@ -132,7 +136,7 @@ export const cancelBooking = async (req, res) => {
 		// Update status ke Cancelled
 		await prisma.classAttendance.update({
 			where: { id: attendance.id },
-			data: { status: 'Cancelled', updated_by: req.user?.name || null }
+			data: { status: 'Cancelled', updated_by: auth_user_id, updated_at: nowWib }
 		});
 		return success(res, 'Booking berhasil dibatalkan', null);
 	} catch (err) {
@@ -146,6 +150,10 @@ export const bookClass = async (req, res) => {
 		const { class_id } = req.body;
 		const member_id = req.user?.id;
 		if (!class_id || !member_id) return error(res, 'class_id dan member_id wajib diisi', null, 400);
+
+		const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+		const nowUtc = new Date();
+		const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
 
 		// Ambil data class dan event plan
 		const kelas = await prisma.class.findUnique({
@@ -213,8 +221,10 @@ export const bookClass = async (req, res) => {
 				class_id: kelas.id,
 				member_id,
 				status: 'booked',
-				created_by: user.name,
-				updated_by: user.name
+				created_by: auth_user_id,
+				updated_by: auth_user_id,
+				created_at: nowWib,
+				updated_at: nowWib
 			}
 		});
 		return success(res, 'Booking kelas berhasil', attendance, 201);
@@ -269,8 +279,13 @@ export const classAttendanceController = {
 		try {
 			const data = req.body;
 			const user = req.user;
-			data.created_by = user?.name || null;
-			data.updated_by = user?.name || null;
+			const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+			const nowUtc = new Date();
+			const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+			data.created_by = auth_user_id;
+			data.updated_by = auth_user_id;
+			data.created_at = nowWib;
+			data.updated_at = nowWib;
 			const newAttendance = await classAttendanceRepository.create(data);
 			
 			// Log audit trail
@@ -282,7 +297,7 @@ export const classAttendanceController = {
 				flag_name: `create class attendance for user: ${member?.name || newAttendance.member_id}`,
 				user_name: req.user?.name || 'system',
 				user_email: req.user?.email || null,
-				user_id: req.user?.id || null,
+				user_id: auth_user_id,
 				request_body: req.body,
 				ip_address: getClientIp(req),
 				user_agent: getUserAgent(req),
@@ -301,7 +316,10 @@ export const classAttendanceController = {
 			}
 			
 			const user = req.user;
-			const data = { ...req.body, updated_by: user?.name || null };
+			const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+			const nowUtc = new Date();
+			const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+			const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
 			const updated = await classAttendanceRepository.update(req.params.id, data);
 			
 			// Log audit trail
@@ -317,7 +335,7 @@ export const classAttendanceController = {
 				flag_name: `update class attendance for user: ${member?.name || updated.member_id}`,
 				user_name: req.user?.name || 'system',
 				user_email: req.user?.email || null,
-				user_id: req.user?.id || null,
+				user_id: auth_user_id,
 				request_body: req.body,
 				changes,
 				ip_address: getClientIp(req),
