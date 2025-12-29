@@ -77,6 +77,8 @@ export const classPurchaseController = {
           adminEmail: user?.email || process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
           createdBy: auth_user_id,
           updatedBy: auth_user_id,
+          createdAt: nowWib,
+          updatedAt: nowWib,
         });
         
         // Generate Invoice PDF

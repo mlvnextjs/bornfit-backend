@@ -121,6 +121,8 @@ export const transactionRepository = {
     adminEmail,
     createdBy,
     updatedBy,
+    createdAt,
+    updatedAt,
   }) => {
     const invoiceNumber = await transactionRepository.generateInvoiceNumber();
     
@@ -193,6 +195,8 @@ export const transactionRepository = {
         
         created_by: createdBy,
         updated_by: updatedBy,
+        created_at: createdAt,
+        updated_at: updatedAt,
       },
     });
   },
@@ -209,6 +213,8 @@ export const transactionRepository = {
     adminEmail,
     createdBy,
     updatedBy,
+    createdAt,
+    updatedAt,
   }) => {
     const invoiceNumber = await transactionRepository.generateInvoiceNumber();
     
@@ -259,6 +265,8 @@ export const transactionRepository = {
         
         created_by: createdBy,
         updated_by: updatedBy,
+        created_at: createdAt,
+        updated_at: updatedAt,
       },
     });
   },
@@ -275,6 +283,8 @@ export const transactionRepository = {
     adminEmail,
     createdBy,
     updatedBy,
+    createdAt,
+    updatedAt,
   }) => {
     const invoiceNumber = await transactionRepository.generateInvoiceNumber();
     
@@ -328,6 +338,8 @@ export const transactionRepository = {
         
         created_by: createdBy,
         updated_by: updatedBy,
+        created_at: createdAt,
+        updated_at: updatedAt,
       },
     });
   },

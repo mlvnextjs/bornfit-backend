@@ -134,6 +134,7 @@ export const personalTrainerSessionController = {
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       data.created_at = nowWib;
       data.updated_at = nowWib;
+      data.join_date = nowWib;
 
       let planName = '';
       let ptName = '';
@@ -193,6 +194,8 @@ export const personalTrainerSessionController = {
           adminEmail: user?.email || process.env.ADMIN_EMAIL || 'admin@bornfitgym.com',
           createdBy: auth_user_id,
           updatedBy: auth_user_id,
+          createdAt: nowWib,
+          updatedAt: nowWib,
         });
         
         // Generate Invoice PDF

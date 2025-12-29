@@ -54,6 +54,10 @@ export const ptsessionBookingController = {
       const auth_user_id = req.user?.id ? String(req.user?.id) : null;
       const created_by = auth_user_id;
       const updated_by = auth_user_id;
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+      const created_at = nowWib;
+      const updated_at = nowWib;
       // Pastikan user_member_id sudah pernah membuat PersonalTrainerSession
       const memberSession = await prisma.personalTrainerSession.findFirst({
         where: { user_member_id }
@@ -140,6 +144,8 @@ export const ptsessionBookingController = {
         status,
         created_by,
         updated_by,
+        created_at,
+        updated_at
       });
       
       // Get member name for audit log
@@ -235,6 +241,7 @@ export const ptsessionBookingController = {
       const bookingEnd = new Date(bookingStart.getTime() + minutes * 60 * 1000 + 1000); // +1 detik
       const overlapBooking = await prisma.pTSessionBooking.findFirst({
         where: {
+          id: { not: Number(req.params.id) },
           user_member_id,
           personal_trainer_session_id,
           status: 'booked',
