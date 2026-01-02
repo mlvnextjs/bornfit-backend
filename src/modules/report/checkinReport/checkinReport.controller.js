@@ -1,7 +1,9 @@
 import { checkinReportRepository } from './checkinReport.repository.js';
 import { Parser } from 'json2csv';
 import xlsx from 'xlsx';
-import { success, error } from '../../../utils/apiResponse.js';
+import { cleanPrismaError } from '../../../utils/apiResponse.js';
+import { getClientIp, getUserAgent } from '../../../utils/auditLogger.js';
+import { logAndRespond } from '../../../utils/logAndRespond.js';
 
 export const checkinReportController = {
   // Get checkin data for table display
@@ -47,17 +49,55 @@ export const checkinReportController = {
       const endIndex = startIndex + limitNum;
       const paginatedData = formattedData.slice(startIndex, endIndex);
 
-      return success(res, 'Checkin data fetched successfully', {
-        data: paginatedData,
-        pagination: {
-          total: formattedData.length,
-          page: pageNum,
-          limit: limitNum,
-          total_pages: Math.ceil(formattedData.length / limitNum)
-        }
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Checkin data fetched successfully',
+        data: {
+          data: paginatedData,
+          pagination: {
+            total: formattedData.length,
+            page: pageNum,
+            limit: limitNum,
+            total_pages: Math.ceil(formattedData.length / limitNum)
+          }
+        },
+        logParams: {
+          action: 'fetch',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'get checkin data for table display',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Checkin data fetched successfully: ${paginatedData.length} records returned`,
+        },
+        statusCode: 200
       });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'get checkin data failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch checkin data: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -71,9 +111,47 @@ export const checkinReportController = {
         end_date
       });
       
-      return success(res, 'Daily attendance summary fetched successfully', summary);
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Daily attendance summary fetched successfully',
+        data: summary,
+        logParams: {
+          action: 'fetch',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'get daily attendance summary',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Daily attendance summary fetched successfully`,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'get daily attendance summary failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch daily attendance summary: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -87,9 +165,47 @@ export const checkinReportController = {
         end_date
       });
       
-      return success(res, 'Peak hours analysis fetched successfully', peakHours);
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Peak hours analysis fetched successfully',
+        data: peakHours,
+        logParams: {
+          action: 'fetch',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'get peak hours analysis',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Peak hours analysis fetched successfully`,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'get peak hours analysis failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch peak hours analysis: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -104,9 +220,47 @@ export const checkinReportController = {
         min_visits: Number(min_visits)
       });
       
-      return success(res, 'Member attendance frequency fetched successfully', frequency);
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Member attendance frequency fetched successfully',
+        data: frequency,
+        logParams: {
+          action: 'fetch',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'get member attendance frequency',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Member attendance frequency fetched successfully`,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'get member attendance frequency failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch member attendance frequency: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -117,13 +271,51 @@ export const checkinReportController = {
       
       const inactiveMembers = await checkinReportRepository.getInactiveMembers(Number(days));
       
-      return success(res, 'Inactive members fetched successfully', {
-        days: Number(days),
-        total: inactiveMembers.length,
-        members: inactiveMembers
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Inactive members fetched successfully',
+        data: {
+          days: Number(days),
+          total: inactiveMembers.length,
+          members: inactiveMembers
+        },
+        logParams: {
+          action: 'fetch',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'get inactive members',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Inactive members fetched successfully: ${inactiveMembers.length} members found`,
+        },
+        statusCode: 200
       });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'get inactive members failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch inactive members: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -139,7 +331,26 @@ export const checkinReportController = {
       });
 
       if (checkins.length === 0) {
-        return error(res, 'No checkin data found for the given filters', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No checkin data found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'checkin_report',
+            entity_id: null,
+            flag_name: 'export checkin CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export checkin CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk CSV
@@ -160,6 +371,28 @@ export const checkinReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Checkin CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'export checkin CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Checkin CSV exported successfully: ${checkins.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `checkin-report-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -168,7 +401,26 @@ export const checkinReportController = {
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'export checkin CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export checkin CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -184,7 +436,26 @@ export const checkinReportController = {
       });
 
       if (checkins.length === 0) {
-        return error(res, 'No checkin data found for the given filters', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No checkin data found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'checkin_report',
+            entity_id: null,
+            flag_name: 'export checkin Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export checkin Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk Excel
@@ -225,6 +496,28 @@ export const checkinReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Checkin Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'export checkin Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Checkin Excel exported successfully: ${checkins.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `checkin-report-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -232,7 +525,26 @@ export const checkinReportController = {
       
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'export checkin Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export checkin Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -249,7 +561,26 @@ export const checkinReportController = {
       });
 
       if (checkins.length === 0) {
-        return error(res, 'No membership checkin data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No membership checkin data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'checkin_report',
+            entity_id: null,
+            flag_name: 'export membership checkin CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export membership checkin CSV failed: No data found',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk CSV
@@ -271,6 +602,28 @@ export const checkinReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Membership checkin CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'export membership checkin CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership checkin CSV exported successfully: ${checkins.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `membership-checkin-report-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -279,7 +632,26 @@ export const checkinReportController = {
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'export membership checkin CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export membership checkin CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -296,7 +668,26 @@ export const checkinReportController = {
       });
 
       if (checkins.length === 0) {
-        return error(res, 'No membership checkin data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No membership checkin data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'checkin_report',
+            entity_id: null,
+            flag_name: 'export membership checkin Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export membership checkin Excel failed: No data found',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk Excel
@@ -339,6 +730,28 @@ export const checkinReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Membership checkin Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'export membership checkin Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership checkin Excel exported successfully: ${checkins.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `membership-checkin-report-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -346,7 +759,26 @@ export const checkinReportController = {
       
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: err.message,
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'checkin_report',
+          entity_id: null,
+          flag_name: 'export membership checkin Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export membership checkin Excel failed: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -361,12 +793,53 @@ export const checkinReportController = {
       });
 
       if (summary.length === 0) {
-        return error(res, 'No attendance data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No attendance data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'daily_attendance_summary',
+            entity_id: null,
+            flag_name: 'export daily attendance summary CSV failed',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'No attendance data found for the given date range',
+          },
+          statusCode: 404
+        });
       }
 
       // Convert to CSV
       const parser = new Parser();
       const csv = parser.parse(summary);
+
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Daily attendance summary CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'daily_attendance_summary',
+          entity_id: null,
+          flag_name: 'export daily attendance summary CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Daily attendance summary CSV exported successfully: ${summary.length} records`,
+        },
+        statusCode: 200
+      });
 
       // Set headers untuk download
       const filename = `daily-attendance-${new Date().toISOString().split('T')[0]}.csv`;
@@ -376,7 +849,26 @@ export const checkinReportController = {
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: err.message,
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'daily_attendance_summary',
+          entity_id: null,
+          flag_name: 'export daily attendance summary CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export daily attendance summary CSV failed: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -391,7 +883,26 @@ export const checkinReportController = {
       });
 
       if (summary.length === 0) {
-        return error(res, 'No attendance data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No attendance data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'daily_attendance_summary',
+            entity_id: null,
+            flag_name: 'export daily attendance summary Excel failed',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'No attendance data found for the given date range',
+          },
+          statusCode: 404
+        });
       }
 
       // Create workbook dan worksheet
@@ -411,6 +922,28 @@ export const checkinReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Daily attendance summary Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'daily_attendance_summary',
+          entity_id: null,
+          flag_name: 'export daily attendance summary Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Daily attendance summary Excel exported successfully: ${summary.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `daily-attendance-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -418,7 +951,26 @@ export const checkinReportController = {
       
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: err.message,
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'daily_attendance_summary',
+          entity_id: null,
+          flag_name: 'export daily attendance summary Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export daily attendance summary Excel failed: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -434,7 +986,26 @@ export const checkinReportController = {
       });
 
       if (frequency.length === 0) {
-        return error(res, 'No member frequency data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No member frequency data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'member_frequency',
+            entity_id: null,
+            flag_name: 'export member frequency CSV failed',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'No member frequency data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data
@@ -452,6 +1023,28 @@ export const checkinReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Member frequency CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'member_frequency',
+          entity_id: null,
+          flag_name: 'export member frequency CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Member frequency CSV exported successfully: ${frequency.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `member-frequency-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -460,7 +1053,26 @@ export const checkinReportController = {
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: err.message,
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'member_frequency',
+          entity_id: null,
+          flag_name: 'export member frequency CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export member frequency CSV failed: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -476,7 +1088,26 @@ export const checkinReportController = {
       });
 
       if (frequency.length === 0) {
-        return error(res, 'No member frequency data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No member frequency data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'member_frequency',
+            entity_id: null,
+            flag_name: 'export member frequency Excel failed',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'No member frequency data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data
@@ -511,6 +1142,28 @@ export const checkinReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Member frequency Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'member_frequency',
+          entity_id: null,
+          flag_name: 'export member frequency Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Member frequency Excel exported successfully: ${frequency.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `member-frequency-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -518,7 +1171,26 @@ export const checkinReportController = {
       
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'member_frequency',
+          entity_id: null,
+          flag_name: 'export member frequency Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export member frequency Excel failed: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -530,7 +1202,26 @@ export const checkinReportController = {
       const inactiveMembers = await checkinReportRepository.getInactiveMembers(Number(days));
 
       if (inactiveMembers.length === 0) {
-        return error(res, 'No inactive members found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No inactive members found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'inactive_members',
+            entity_id: null,
+            flag_name: 'export inactive members CSV failed',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'No inactive members found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data
@@ -549,6 +1240,28 @@ export const checkinReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Inactive members CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'inactive_members',
+          entity_id: null,
+          flag_name: 'export inactive members CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Inactive members CSV exported successfully: ${inactiveMembers.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `inactive-members-${days}days-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -557,7 +1270,26 @@ export const checkinReportController = {
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'inactive_members',
+          entity_id: null,
+          flag_name: 'export inactive members CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export inactive members CSV failed: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -569,7 +1301,26 @@ export const checkinReportController = {
       const inactiveMembers = await checkinReportRepository.getInactiveMembers(Number(days));
 
       if (inactiveMembers.length === 0) {
-        return error(res, 'No inactive members found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No inactive members found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'inactive_members',
+            entity_id: null,
+            flag_name: 'export inactive members Excel failed',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'No inactive members found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data
@@ -606,6 +1357,28 @@ export const checkinReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Inactive members Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'inactive_members',
+          entity_id: null,
+          flag_name: 'export inactive members Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Inactive members Excel exported successfully: ${inactiveMembers.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `inactive-members-${days}days-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -613,7 +1386,26 @@ export const checkinReportController = {
       
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: err.message,
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'inactive_members',
+          entity_id: null,
+          flag_name: 'export inactive members Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export inactive members Excel failed: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   }
 };

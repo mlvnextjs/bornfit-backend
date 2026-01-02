@@ -3,11 +3,12 @@ import { membershipRepository } from './membership.repository.js';
 import { userRepository } from '../user/user.repository.js';
 import { membershipPlanRepository } from '../membershipPlan/membershipPlan.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+import { logAndRespond } from '../../utils/logAndRespond.js';
 import { transactionRepository } from '../transaction/transaction.repository.js';
 import { generateInvoicePDF } from '../../utils/invoiceGenerator.js';
 import { generateAgreementPDF } from '../../utils/agreementGenerator.js';
 import { emailService } from '../../utils/emailService.js';
-import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
+import { getClientIp, getUserAgent, logSuccess, logError } from '../../utils/auditLogger.js';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -72,21 +73,83 @@ export const membershipController = {
       const startIdx = (page - 1) * limit;
       const endIdx = startIdx + parseInt(limit);
       const paginated = enriched.slice(startIdx, endIdx);
-      return success(res, 'Memberships fetched successfully', {
-        page: parseInt(page),
-        limit: parseInt(limit),
-        total: enriched.length,
-        memberships: paginated
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Memberships fetched successfully',
+        data: {
+          page: parseInt(page),
+          limit: parseInt(limit),
+          total: enriched.length,
+          memberships: paginated
+        },
+        logParams: {
+          action: 'fetch',
+          entity: 'memberships',
+          entity_id: null,
+          flag_name: 'get all memberships',
+          user_name: req.user?.name || 'anonymous',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Fetched ${paginated.length} memberships, page ${page}, limit ${limit} successfully`,
+        },
+        statusCode: 200
       });
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'error',
+          entity: 'memberships',
+          entity_id: null,
+          flag_name: 'get all memberships failed',
+          user_name: req.user?.name || 'anonymous',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch memberships: ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
     }
   },
   
   getById: async (req, res) => {
     try {
       const membership = await membershipRepository.findById(req.params.id);
-      if (!membership) return error(res, 'Membership not found', null, 404);
+      if (!membership) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Membership not found',
+          data: null,
+          logParams: {
+            action: 'fetch',
+            entity: 'membership',
+            entity_id: req.params.id,
+            flag_name: 'get membership by id',
+            user_name: req.user?.name || 'anonymous',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id || null,
+            request_body: req.params,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Membership not found',
+          },
+          statusCode: 404
+        });
+      }
       // Update status otomatis, prioritaskan is_active dari database
       // const now = new Date();
       // if (membership.is_active === false) {
@@ -105,9 +168,51 @@ export const membershipController = {
       // }
       membership.user = await userRepository.findById(membership.user_id);
       membership.membershipPlan = await membershipPlanRepository.findById(membership.membership_plan_id);
-      return success(res, 'Membership fetched successfully', membership);
+      
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership fetched successfully',
+        data: membership,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership',
+          entity_id: membership.id,
+          flag_name: 'get membership by id',
+          user_name: req.user?.name || 'anonymous',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Fetched membership ID: ${membership.id} successfully`,
+          response_data: membership,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'error',
+          entity: 'membership',
+          entity_id: req.params.id,
+          flag_name: 'get membership by id failed',
+          user_name: req.user?.name || 'anonymous',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch membership by ID: ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -149,13 +254,53 @@ export const membershipController = {
         else if (plan && latestPlan && plan.level < latestPlan.level) {
           const now = new Date();
           if (new Date(latestActive.end_date) > now) {
-            return error(res, `Downgrade dari ${latestPlan.name} ke ${plan.name} hanya bisa dilakukan setelah membership lama expired (${new Date(latestActive.end_date).toLocaleDateString('id-ID')}).`, null, 400);
+            return await logAndRespond({
+              res,
+              success: false,
+              message: `Downgrade dari ${latestPlan.name} ke ${plan.name} hanya bisa dilakukan setelah membership lama expired (${new Date(latestActive.end_date).toLocaleDateString('id-ID')}).`,
+              data: null,
+              logParams: {
+                action: 'insert',
+                entity: 'membership',
+                entity_id: null,
+                flag_name: 'insert data membership failed - Downgrade',
+                user_name: req.user?.name || 'system',
+                user_email: req.user?.email || null,
+                user_id: auth_user_id,
+                request_body: data,
+                ip_address: getClientIp(req),
+                user_agent: getUserAgent(req),
+                message: `Failed to insert membership - Cannot downgrade if membership still active/exists`,
+                error_code: '400',
+              },
+              statusCode: 400
+            });
           }
           data.sales_type = data.sales_type || 'new'; // Bisa jadi member baru dengan plan lebih rendah
         }
         // RENEWAL: Plan sama atau start_date overlap
         else if (data.start_date && latestActive && new Date(data.start_date) <= new Date(latestActive.end_date)) {
-          return error(res, `User sudah memiliki membership ${latestPlan?.name || 'aktif'} hingga ${new Date(latestActive.end_date).toLocaleDateString('id-ID')}. Silakan perpanjang melalui update atau buat membership baru dengan start_date setelah ${new Date(latestActive.end_date).toLocaleDateString('id-ID')}.`, null, 400);
+          return await logAndRespond({
+            res,
+            success: false,
+            message: `User sudah memiliki membership ${latestPlan?.name || 'aktif'} hingga ${new Date(latestActive.end_date).toLocaleDateString('id-ID')}. Silakan perpanjang melalui update atau buat membership baru dengan start_date setelah ${new Date(latestActive.end_date).toLocaleDateString('id-ID')}.`,
+            data: null,
+            logParams: {
+              action: 'insert',
+              entity: 'membership',
+              entity_id: null,
+              flag_name: 'insert data membership failed - still active/exists',
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: auth_user_id,
+              request_body: data,
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: `Failed to insert membership - membership still active/exists`,
+              error_code: '400',
+            },
+            statusCode: 400
+          });
         }
       }
       // Jika tidak ada membership aktif, buat membership baru
@@ -204,13 +349,53 @@ export const membershipController = {
         // Pastikan referral_user_staff_id valid dan merupakan sales, trainer, atau staff
         const referralUserStaff = await userRepository.findById(data.referral_user_staff_id);
         if (!referralUserStaff || !['sales', 'trainer', 'staff', 'opscan', 'instructor'].includes(referralUserStaff.role)) {
-          return error(res, 'The Referral Staff option is valid only for Sales, Trainer, Instructor, Opscan or Staff roles.', null, 400);
+          return await logAndRespond({
+            res,
+            success: false,
+            message: 'The Referral Staff option is valid only for Sales, Trainer, Instructor, Opscan or Staff roles.',
+            data: null,
+            logParams: {
+              action: 'insert',
+              entity: 'membership',
+              entity_id: null,
+              flag_name: 'insert data membership failed - Referral Staff validation',
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: auth_user_id,
+              request_body: data,
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: 'The Referral Staff option is valid only for Sales, Trainer, Instructor, Opscan or Staff roles.',
+              error_code: '400',
+            },
+            statusCode: 400
+          });
         }
       }
       if (data.referral_user_member_id) {
         const referralUserMember = await userRepository.findById(data.referral_user_member_id);
         if (!referralUserMember || referralUserMember.role !== 'member') {
-          return error(res, 'The Referral Member option is valid only for the Member role.', null, 400);
+          return await logAndRespond({
+            res,
+            success: false,
+            message: 'The Referral Member option is valid only for the Member role.',
+            data: null,
+            logParams: {
+              action: 'insert',
+              entity: 'membership',
+              entity_id: null,
+              flag_name: 'insert data membership failed - Referral Member validation',
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: auth_user_id,
+              request_body: data,
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: 'The Referral Member option is valid only for the Member role.',
+              error_code: '400',
+            },
+            statusCode: 400
+          });
         }
       }
       const newMembership = await membershipRepository.create(data);
@@ -306,23 +491,51 @@ export const membershipController = {
         // Don't fail the membership creation if email fails
       }
       
-      // Log audit trail
-      await logAudit({
-        action: 'insert',
-        entity: 'membership',
-        entity_id: newMembership.id,
-        flag_name: `insert membership for user: ${newMembership.user?.name || data.user_id}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: auth_user_id,
-        request_body: req.body,
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership created successfully',
+        data: newMembership,
+        logParams: {
+          action: 'insert',
+          entity: 'membership',
+          entity_id: newMembership.id,
+          flag_name: `insert membership for user: ${newMembership.user?.name || data.user_id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Member ${newMembership.name} (ID: ${newMembership.id}) created successfully`,
+          response_data: newMembership,
+        },
+        statusCode: 201
       });
-      
-      return success(res, 'Membership created successfully', newMembership, 201);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      const logRequestBody = { ...req.body, password: '[REDACTED]' };
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'insert',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'insert data membership failed - exception occurred',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: logRequestBody,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to create membership: ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -380,10 +593,50 @@ export const membershipController = {
         // Upgrade: hanya bisa ke level di atasnya
         if (req.body.upgrade_membership) {
           if (plan.level <= currentMembership.membershipPlan.level) {
-            return error(res, 'Upgrade hanya bisa ke level di atas membership saat ini.', null, 400);
+            return await logAndRespond({
+              res,
+              success: false,
+              message: 'Upgrades can only be to a level above the current membership.',
+              data: null,
+              logParams: {
+                action: 'update',
+                entity: 'membership',
+                entity_id: req.params.id,
+                flag_name: 'update data membership failed - Upgrade validation',
+                user_name: req.user?.name || 'system',
+                user_email: req.user?.email || null,
+                user_id: auth_user_id,
+                request_body: data,
+                ip_address: getClientIp(req),
+                user_agent: getUserAgent(req),
+                message: 'Upgrades can only be to a level above the current membership.',
+                error_code: '400',
+              },
+              statusCode: 400
+            });
           }
           if (plan.level - currentMembership.membershipPlan.level !== 1) {
-            return error(res, 'Upgrade hanya bisa ke level tepat di atasnya.', null, 400);
+            return await logAndRespond({
+              res,
+              success: false,
+              message: 'Upgrades can only be to the level directly above it.',
+              data: null,
+              logParams: {
+                action: 'update',
+                entity: 'membership',
+                entity_id: req.params.id,
+                flag_name: 'update data membership failed - Upgrade validation',
+                user_name: req.user?.name || 'system',
+                user_email: req.user?.email || null,
+                user_id: auth_user_id,
+                request_body: data,
+                ip_address: getClientIp(req),
+                user_agent: getUserAgent(req),
+                message: 'Upgrades can only be to the level directly above it.',
+                error_code: '400',
+              },
+              statusCode: 400
+            });
           }
         }
         // Downgrade: hanya bisa jika end_date membership lama <= start_date membership baru
@@ -391,7 +644,27 @@ export const membershipController = {
           plan.level < currentMembership.membershipPlan.level &&
           new Date(currentMembership.end_date) > new Date(data.start_date)
         ) {
-          return error(res, 'Downgrade hanya bisa dilakukan jika membership lama sudah expired.', null, 400);
+          return await logAndRespond({
+            res,
+            success: false,
+            message: 'Downgrades can only be done if the old membership has expired.',
+            data: null,
+            logParams: {
+              action: 'update',
+              entity: 'membership',
+              entity_id: req.params.id,
+              flag_name: 'update data membership failed - Downgrade validation',
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: auth_user_id,
+              request_body: data,
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: 'Downgrades can only be done if the old membership has expired.',
+              error_code: '400',
+            },
+            statusCode: 400
+          });
         }
 
         // Otomatis perpanjangan membership:
@@ -456,72 +729,187 @@ export const membershipController = {
       updated.user = await userRepository.findById(updated.user_id);
       updated.membershipPlan = plan;
       
-      // Log audit trail
       const changes = {
         before: currentMembership,
         after: updated,
       };
-      await logAudit({
-        action: 'update',
-        entity: 'membership',
-        entity_id: updated.id,
-        flag_name: `update membership for user: ${updated.user?.name || updated.user_id}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: auth_user_id,
-        request_body: req.body,
-        changes,
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership updated successfully',
+        data: updated,
+        logParams: {
+          action: 'update',
+          entity: 'membership',
+          entity_id: updated.id,
+          flag_name: `update membership for user: ${updated.user?.name || updated.user_id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          changes,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership updated successfully`,
+          response_data: updated,
+        },
+        statusCode: 200
       });
-      
-      return success(res, 'Membership updated successfully', updated);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'update',
+          entity: 'membership',
+          entity_id: req.params.id,
+          flag_name: 'update data membership failed - exception occurred',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: { ...req.body, password: req.body.password ? '[REDACTED]' : undefined },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to update membership ID ${req.params.id}: ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
     }
   },
 
   delete: async (req, res) => {
+    const id = Number(req.params.id);
     try {
-      const existing = await membershipRepository.findById(req.params.id);
+      const existing = await membershipRepository.findById(id);
       if (!existing) {
-        return error(res, 'Membership not found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Membership not found',
+          data: null,
+          logParams: {
+            action: 'delete',
+            entity: 'membership',
+            entity_id: id,
+            flag_name: 'delete data membership failed - not found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id || null,
+            request_body: { id },
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Failed to delete membership - membership not found with ID: ${id}`,
+            error_code: '404',
+          },
+          statusCode: 404
+        });
       }
       
-      await membershipRepository.delete(req.params.id);
-      
-      // Log audit trail
-      await logAudit({
-        action: 'delete',
-        entity: 'membership',
-        entity_id: req.params.id,
-        flag_name: `delete membership for user: ${existing.user?.name || existing.user_id}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
-        request_body: { id: req.params.id },
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+      await membershipRepository.delete(id);
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership deleted',
+        data: null,
+        logParams: {
+          action: 'delete',
+          entity: 'membership',
+          entity_id: id,
+          flag_name: `delete data membership: ${existing.name}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: { id, is_deleted: true },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: 'Membership deleted successfully',
+        },
+        statusCode: 200
       });
-      
-      return success(res, 'Membership deleted', null);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'delete',
+          entity: 'membership',
+          entity_id: id,
+          flag_name: 'delete data membership failed - exception occurred',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: { id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to delete membership ID ${id}: ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
     }
   },
   
   updateStatusCron: async (req, res) => {
-      try {
-        const result = await updateMembershipStatusCron();
-        return success(res, 'Membership status updated', result);
-      } catch (err) {
-        return error(res, cleanPrismaError(err), null, 500);
-      }
-    },
-
-    getAvailablePlans: async (req, res) => {
     try {
-      const userId = req.params.userId;
+      const result = await updateMembershipStatusCron();
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership status updated',
+        data: result,
+        logParams: {
+          action: 'update',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'update status membership',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body || null,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: 'Membership status updated successfully',
+          response_data: result,
+        },
+        statusCode: 200
+      });
+    } catch (err) {
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'update',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'update status membership failed (cron)',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body || null,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to update membership status: ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
+    }
+  },
+
+  getAvailablePlans: async (req, res) => {
+    const userId = Number(req.params.userId);
+    try {
       const plans = await membershipPlanRepository.findAll();
       // Cek membership aktif user
       const activeMemberships = await membershipRepository.findAll({
@@ -540,9 +928,50 @@ export const membershipController = {
         // Jika tidak ada membership aktif, bisa pilih semua plan kecuali downgrade dari expired
         availablePlans = plans;
       }
-      return success(res, 'Available plans fetched successfully', availablePlans);
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Available plans fetched successfully',
+        data: availablePlans,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'get available membership plan',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: userId || null,
+          request_body: req.body || null,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: 'Get available membership plan successfully',
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'get available membership plan failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: userId || null,
+          request_body: req.body || null,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to get available membership plan, userId (${userId}) : ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -623,13 +1052,53 @@ export const membershipController = {
       if (data.referral_user_staff_id) {
         const referralUserStaff = await userRepository.findById(data.referral_user_staff_id);
         if (!referralUserStaff || !['sales', 'trainer', 'staff', 'opscan', 'instructor'].includes(referralUserStaff.role)) {
-          return error(res, 'The Referral Staff option is valid only for Sales, Trainer, Instructor, Opscan or Staff roles.', null, 400);
+          return await logAndRespond({
+            res,
+            success: false,
+            message: 'The Referral Staff option is valid only for Sales, Trainer, Instructor, Opscan or Staff roles.',
+            data: null,
+            logParams: {
+              action: 'renew',
+              entity: 'membership',
+              entity_id: null,
+              flag_name: 'renew membership failed - Referral Staff validation',
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: auth_user_id,
+              request_body: data,
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: 'The Referral Staff option is valid only for Sales, Trainer, Instructor, Opscan or Staff roles.',
+              error_code: '400',
+            },
+            statusCode: 400
+          });
         }
       }
       if (data.referral_user_member_id) {
         const referralUserMember = await userRepository.findById(data.referral_user_member_id);
         if (!referralUserMember || referralUserMember.role !== 'member') {
-          return error(res, 'The Referral Member option is valid only for the Member role.', null, 400);
+          return await logAndRespond({
+            res,
+            success: false,
+            message: 'The Referral Member option is valid only for the Member role.',
+            data: null,
+            logParams: {
+              action: 'renew',
+              entity: 'membership',
+              entity_id: null,
+              flag_name: 'renew membership failed - Referral Member validation',
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: auth_user_id,
+              request_body: data,
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: 'The Referral Member option is valid only for the Member role.',
+              error_code: '400',
+            },
+            statusCode: 400
+          });
         }
       }
       // Simpan previous_membership_id jika ada
@@ -646,16 +1115,73 @@ export const membershipController = {
       if (newMembership.referral_user_member_id) {
         newMembership.referralUserMember = await userRepository.findById(newMembership.referral_user_member_id);
       }
-      return success(res, 'Membership renewed/created successfully', newMembership, 201);
+
+      await logSuccess({
+        action: 'renew',
+        entity: 'membership',
+        entity_id: null,
+        flag_name: `renew membership`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: userId || null,
+        request_body: req.body || null,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Membership renewed/created successfully`,
+        response_data: newMembership,
+      });
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership renewed/created successfully',
+        data: newMembership,
+        logParams: {
+          action: 'renew',
+          entity: 'membership',
+          entity_id: newMembership.id,
+          flag_name: 'renew membership',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body || null,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: 'Membership renewed/created successfully',
+          response_data: newMembership,
+        },
+        statusCode: 201
+      });
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'renew',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'renew membership failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body || null,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to renew membership, userId (${req.user?.id}) : ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
     }
   },
 
   // Endpoint untuk mendapatkan periode membership gabungan (active + pending)
   getMembershipPeriod: async (req, res) => {
+    const userId = Number(req.params.userId);
     try {
-      const userId = Number(req.params.userId);
       // Ambil semua membership user yang status active/pending, urutkan berdasarkan start_date
       const memberships = await membershipRepository.findAll({
         where: {
@@ -665,7 +1191,26 @@ export const membershipController = {
         orderBy: { start_date: 'asc' }
       });
       if (!memberships || memberships.length === 0) {
-        return success(res, 'No active/pending membership found', null);
+        return await logAndRespond({
+          res,
+          success: true,
+          message: 'No active/pending membership found',
+          data: null,
+          logParams: {
+            action: 'fetch',
+            entity: 'membership',
+            entity_id: null,
+            flag_name: 'get membership period',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: userId || null,
+            request_body: req.params,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'No active/pending membership found',
+          },
+          statusCode: 200
+        });
       }
       // Gabungkan periode berurutan tanpa jeda
       let periods = [];
@@ -693,18 +1238,73 @@ export const membershipController = {
         end_date: m.end_date,
         status: m.status
       }));
-      return success(res, 'Membership period fetched', {
-        periods,
-        details
+
+      await logSuccess({
+        action: 'fetch',
+        entity: 'membership',
+        entity_id: null,
+        flag_name: `get membership period`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: userId || null,
+        request_body: req.body || null,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Get membership period successfully`,
+      });
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership period fetched',
+        data: {
+          periods,
+          details
+        },
+        logParams: {
+          action: 'fetch',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'get membership period',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: userId || null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: 'Get membership period successfully',
+        },
+        statusCode: 200
       });
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'get membership period failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: userId || null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to get membership period, userId (${userId}) : ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
     }
   },
 
   getMembershipByMemberId: async (req, res) => {
+    const userId = Number(req.params.userId);
     try {
-      const userId = Number(req.params.userId);
       // Ambil semua membership user dengan status pending atau active
       const memberships = await membershipRepository.findAll({
         where: {
@@ -719,9 +1319,66 @@ export const membershipController = {
         membership.membershipPlan = await membershipPlanRepository.findById(membership.membership_plan_id);
         return membership;
       }));
-      return success(res, 'Memberships (pending & active) fetched', enriched);
+
+      await logSuccess({
+        action: 'fetch',
+        entity: 'membership',
+        entity_id: null,
+        flag_name: `get membership by member ID`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: userId || null,
+        request_body: req.body || null,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Get membership by member ID successfully`,
+        response_data: enriched,
+      });
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Memberships (pending & active) fetched',
+        data: enriched,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'get membership by member ID',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: userId || null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: 'Get membership by member ID successfully',
+          response_data: enriched,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'get membership by member ID failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: userId || null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to get membership by member ID, userId (${userId}) : ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
     }
   }
 };

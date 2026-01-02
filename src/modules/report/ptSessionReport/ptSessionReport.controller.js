@@ -1,22 +1,10 @@
 import { Parser } from 'json2csv';
 import XLSX from 'xlsx';
 import { ptSessionReportRepository } from './ptSessionReport.repository.js';
-
-// Helper function to format datetime to WIB
-const formatToWIB = (date) => {
-  if (!date) return '';
-  const wibDate = new Date(date);
-  return wibDate.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
-};
-
-// Helper function to format currency
-const formatCurrency = (amount) => {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    minimumFractionDigits: 0
-  }).format(amount);
-};
+import { success, error, cleanPrismaError } from '../../../utils/apiResponse.js';
+import { getClientIp, getUserAgent } from '../../../utils/auditLogger.js';
+import { logAndRespond } from '../../../utils/logAndRespond.js';
+import { formatToWIB } from '../../../utils/format.js';
 
 export const ptSessionReportController = {
   // Get PT Session data for table display
@@ -72,7 +60,8 @@ export const ptSessionReportController = {
       const endIndex = startIndex + limitNum;
       const paginatedData = formattedData.slice(startIndex, endIndex);
 
-      res.json({
+      return await logAndRespond({
+        res,
         success: true,
         message: 'PT session data fetched successfully',
         data: {
@@ -83,14 +72,42 @@ export const ptSessionReportController = {
             limit: limitNum,
             total_pages: Math.ceil(formattedData.length / limitNum)
           }
-        }
+        },
+        logParams: {
+          action: 'fetch',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'get PT session data for table display',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session data fetched successfully: ${paginatedData.length} records returned`,
+        },
+        statusCode: 200
       });
-    } catch (error) {
-      console.error('Error getting PT session data:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to get PT session data',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'get PT session data failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch PT session data: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -105,16 +122,46 @@ export const ptSessionReportController = {
         end_date
       });
 
-      res.json({
+      return await logAndRespond({
+        res,
         success: true,
-        data: summary
+        message: 'PT session summary fetched successfully',
+        data: summary,
+        logParams: {
+          action: 'fetch',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'get PT session summary',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session summary fetched successfully`,
+        },
+        statusCode: 200
       });
-    } catch (error) {
-      console.error('Error getting PT session summary:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to get PT session summary',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'get PT session summary failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch PT session summary: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -132,6 +179,29 @@ export const ptSessionReportController = {
         pt_session_plan_id,
         status
       });
+
+      if (bookings.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT session bookings found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'pt_session_report',
+            entity_id: null,
+            flag_name: 'export PT session bookings CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export PT session bookings CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const csvData = bookings.map(b => ({
         booking_id: b.id,
@@ -155,15 +225,51 @@ export const ptSessionReportController = {
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'PT session bookings CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session bookings CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session bookings CSV exported successfully: ${bookings.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'text/csv');
       res.attachment(`pt_session_bookings_${new Date().getTime()}.csv`);
       res.send(csv);
-    } catch (error) {
-      console.error('Error exporting PT session bookings CSV:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export PT session bookings',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session bookings CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export PT session bookings CSV: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -181,6 +287,29 @@ export const ptSessionReportController = {
         pt_session_plan_id,
         status
       });
+
+      if (bookings.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT session bookings found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'pt_session_report',
+            entity_id: null,
+            flag_name: 'export PT session bookings Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export PT session bookings Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const excelData = bookings.map(b => ({
         'Booking ID': b.id,
@@ -206,15 +335,51 @@ export const ptSessionReportController = {
 
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'PT session bookings Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session bookings Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session bookings Excel exported successfully: ${bookings.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.attachment(`pt_session_bookings_${new Date().getTime()}.xlsx`);
       res.send(buffer);
-    } catch (error) {
-      console.error('Error exporting PT session bookings Excel:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export PT session bookings',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session bookings Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export PT session bookings Excel: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -230,6 +395,29 @@ export const ptSessionReportController = {
         user_id,
         ptsession_id
       });
+
+      if (attendance.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT session attendance found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'pt_session_report',
+            entity_id: null,
+            flag_name: 'export PT session attendance CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export PT session attendance CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const csvData = attendance.map(a => ({
         checkin_id: a.id,
@@ -251,15 +439,51 @@ export const ptSessionReportController = {
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'PT session attendance CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session attendance CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session attendance CSV exported successfully: ${attendance.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'text/csv');
       res.attachment(`pt_session_attendance_${new Date().getTime()}.csv`);
       res.send(csv);
-    } catch (error) {
-      console.error('Error exporting PT session attendance CSV:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export PT session attendance',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session attendance CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export PT session attendance CSV: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -275,6 +499,29 @@ export const ptSessionReportController = {
         user_id,
         ptsession_id
       });
+
+      if (attendance.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT session attendance found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'pt_session_report',
+            entity_id: null,
+            flag_name: 'export PT session attendance Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export PT session attendance Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const excelData = attendance.map(a => ({
         'Checkin ID': a.id,
@@ -298,15 +545,51 @@ export const ptSessionReportController = {
 
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'PT session attendance Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session attendance Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session attendance Excel exported successfully: ${attendance.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.attachment(`pt_session_attendance_${new Date().getTime()}.xlsx`);
       res.send(buffer);
-    } catch (error) {
-      console.error('Error exporting PT session attendance Excel:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export PT session attendance',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session attendance Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export PT session attendance Excel: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -324,6 +607,29 @@ export const ptSessionReportController = {
         pt_session_plan_id,
         status
       });
+
+      if (sessions.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT sessions found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'pt_session_report',
+            entity_id: null,
+            flag_name: 'export PT sessions CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export PT sessions CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const csvData = sessions.map(s => ({
         session_id: s.id,
@@ -349,15 +655,51 @@ export const ptSessionReportController = {
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'PT sessions CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT sessions CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT sessions CSV exported successfully: ${sessions.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'text/csv');
       res.attachment(`pt_sessions_${new Date().getTime()}.csv`);
       res.send(csv);
-    } catch (error) {
-      console.error('Error exporting PT sessions CSV:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export PT sessions',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT sessions CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export PT sessions CSV: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -375,6 +717,29 @@ export const ptSessionReportController = {
         pt_session_plan_id,
         status
       });
+
+      if (sessions.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT sessions found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'pt_session_report',
+            entity_id: null,
+            flag_name: 'export PT sessions Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export PT sessions Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const excelData = sessions.map(s => ({
         'Session ID': s.id,
@@ -402,15 +767,51 @@ export const ptSessionReportController = {
 
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'PT sessions Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT sessions Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT sessions Excel exported successfully: ${sessions.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.attachment(`pt_sessions_${new Date().getTime()}.xlsx`);
       res.send(buffer);
-    } catch (error) {
-      console.error('Error exporting PT sessions Excel:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export PT sessions',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT sessions Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export PT sessions Excel: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -425,6 +826,29 @@ export const ptSessionReportController = {
         end_date,
         user_pt_id
       });
+
+      if (performance.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No trainer performance data found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'pt_session_report',
+            entity_id: null,
+            flag_name: 'export trainer performance CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export trainer performance CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const csvData = [];
       
@@ -446,15 +870,51 @@ export const ptSessionReportController = {
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Trainer performance CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export trainer performance CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Trainer performance CSV exported successfully: ${performance.length} trainers`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'text/csv');
       res.attachment(`trainer_performance_${new Date().getTime()}.csv`);
       res.send(csv);
-    } catch (error) {
-      console.error('Error exporting trainer performance CSV:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export trainer performance',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export trainer performance CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export trainer performance CSV: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -469,6 +929,29 @@ export const ptSessionReportController = {
         end_date,
         user_pt_id
       });
+
+      if (performance.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No trainer performance data found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'pt_session_report',
+            entity_id: null,
+            flag_name: 'export trainer performance Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export trainer performance Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const excelData = [];
       
@@ -492,15 +975,51 @@ export const ptSessionReportController = {
 
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Trainer performance Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export trainer performance Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Trainer performance Excel exported successfully: ${performance.length} trainers`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.attachment(`trainer_performance_${new Date().getTime()}.xlsx`);
       res.send(buffer);
-    } catch (error) {
-      console.error('Error exporting trainer performance Excel:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export trainer performance',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export trainer performance Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export trainer performance Excel: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -515,6 +1034,29 @@ export const ptSessionReportController = {
         end_date,
         pt_session_plan_id
       });
+
+      if (sessions.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT session revenue data found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'pt_session_report',
+            entity_id: null,
+            flag_name: 'export PT session revenue CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export PT session revenue CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const csvData = sessions.map(s => ({
         session_id: s.id,
@@ -535,15 +1077,51 @@ export const ptSessionReportController = {
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'PT session revenue CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session revenue CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session revenue CSV exported successfully: ${sessions.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'text/csv');
       res.attachment(`pt_session_revenue_${new Date().getTime()}.csv`);
       res.send(csv);
-    } catch (error) {
-      console.error('Error exporting PT session revenue CSV:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export PT session revenue',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session revenue CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export PT session revenue CSV: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -558,6 +1136,29 @@ export const ptSessionReportController = {
         end_date,
         pt_session_plan_id
       });
+
+      if (sessions.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT session revenue data found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'pt_session_report',
+            entity_id: null,
+            flag_name: 'export PT session revenue Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export PT session revenue Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const excelData = sessions.map(s => ({
         'Session ID': s.id,
@@ -580,15 +1181,51 @@ export const ptSessionReportController = {
 
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'PT session revenue Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session revenue Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session revenue Excel exported successfully: ${sessions.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.attachment(`pt_session_revenue_${new Date().getTime()}.xlsx`);
       res.send(buffer);
-    } catch (error) {
-      console.error('Error exporting PT session revenue Excel:', error);
-      res.status(500).json({
+    } catch (err) {
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export PT session revenue',
-        error: error.message
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'pt_session_report',
+          entity_id: null,
+          flag_name: 'export PT session revenue Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export PT session revenue Excel: ${err.message}`,
+        },
+        statusCode: 500
       });
     }
   }

@@ -6,6 +6,7 @@ import { ptsessionBookingRepository } from '../ptsessionbooking/ptsessionbooking
 import { transactionRepository } from '../transaction/transaction.repository.js';
 import { generateInvoicePDF } from '../../utils/invoiceGenerator.js';
 import { emailService } from '../../utils/emailService.js';
+import { logAndRespond } from '../../utils/logAndRespond.js';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -38,10 +39,48 @@ export const personalTrainerSessionController = {
           }
         }
 
-        return success(res, 'PT sessions paginated fetched', result);
+        return await logAndRespond({
+          res,
+          success: true,
+          message: 'PT sessions paginated fetched',
+          data: result,
+          logParams: {
+            action: 'fetch',
+            entity: 'personal_trainer_session',
+            entity_id: null,
+            flag_name: `fetch PT sessions${search ? ` - search: ${search}` : ''}`,
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: { page, limit, search },
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `PT sessions fetched successfully${search ? ` with search term: ${search}` : ''}`,
+          },
+          statusCode: 200
+        });
         
       } catch (err) {
-        return error(res, cleanPrismaError(err), null, 500);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: cleanPrismaError(err),
+          data: null,
+          logParams: {
+            action: 'fetch',
+            entity: 'personal_trainer_session',
+            entity_id: null,
+            flag_name: 'fetch PT sessions failed',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: { page: req.query.page, limit: req.query.limit, search: req.query.search },
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Failed to fetch PT sessions: ${err.message}`,
+          },
+          statusCode: 500
+        });
       }
   },
   getAllPaginated: async (req, res) => {
@@ -67,16 +106,75 @@ export const personalTrainerSessionController = {
         }
       }
 
-      return success(res, 'PT sessions paginated fetched', result);
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'PT sessions paginated fetched',
+        data: result,
+        logParams: {
+          action: 'fetch',
+          entity: 'personal_trainer_session',
+          entity_id: null,
+          flag_name: `fetch PT sessions paginated${search ? ` - search: ${search}` : ''}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { page, limit, search },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT sessions fetched successfully with pagination${search ? ` and search term: ${search}` : ''}`,
+        },
+        statusCode: 200
+      });
 
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'personal_trainer_session',
+          entity_id: null,
+          flag_name: 'fetch PT sessions paginated failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { page: req.query.page, limit: req.query.limit, search: req.query.search },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch paginated PT sessions: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
   getById: async (req, res) => {
     try {
       const session = await personalTrainerSessionRepository.findById(req.params.id);
-      if (!session) return error(res, 'Session not found', null, 404);
+      if (!session) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Session not found',
+          data: null,
+          logParams: {
+            action: 'fetch',
+            entity: 'personal_trainer_session',
+            entity_id: req.params.id,
+            flag_name: 'fetch PT session by ID failed - not found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.params,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `PT session not found with ID: ${req.params.id}`,
+          },
+          statusCode: 404
+        });
+      }
 
       try {
         const plan = session.pt_session_plan;
@@ -87,10 +185,49 @@ export const personalTrainerSessionController = {
         console.log("ERROR CALCULATING REMAINING SESSION:", e);
       }
 
-      return success(res, 'PT session fetched', session);
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'PT session fetched',
+        data: session,
+        logParams: {
+          action: 'fetch',
+          entity: 'personal_trainer_session',
+          entity_id: req.params.id,
+          flag_name: `fetch PT session by ID: ${session.name}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session fetched successfully: ${session.name}`,
+          response_data: session,
+        },
+        statusCode: 200
+      });
 
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'personal_trainer_session',
+          entity_id: req.params.id,
+          flag_name: 'fetch PT session by ID failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch PT session by ID: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
   getByMemberId: async (req, res) => {
@@ -116,9 +253,47 @@ export const personalTrainerSessionController = {
           }
         }
       }
-      return success(res, 'PT sessions by member fetched', result);
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'PT sessions by member fetched',
+        data: result,
+        logParams: {
+          action: 'fetch',
+          entity: 'personal_trainer_session',
+          entity_id: null,
+          flag_name: `fetch PT sessions by member ID: ${user_member_id}${search ? ` - search: ${search}` : ''}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { user_member_id, page, limit, search },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT sessions fetched successfully for member ${user_member_id}${search ? ` with search term: ${search}` : ''}`,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'personal_trainer_session',
+          entity_id: null,
+          flag_name: 'fetch PT sessions by member ID failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { user_member_id: req.params.user_member_id, page: req.query.page, limit: req.query.limit, search: req.query.search },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch PT sessions by member ID: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
   create: async (req, res) => {
@@ -252,23 +427,48 @@ export const personalTrainerSessionController = {
         // Don't fail the PT session creation if email fails
       }
       
-      // Log audit trail
-      await logAudit({
-        action: 'insert',
-        entity: 'personal_trainer_session',
-        entity_id: newSession.id,
-        flag_name: `create PT session for member: ${memberName} with trainer: ${ptName}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: auth_user_id,
-        request_body: req.body,
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'PT session created successfully',
+        data: newSession,
+        logParams: {
+          action: 'insert',
+          entity: 'personal_trainer_session',
+          entity_id: String(newSession.id),
+          flag_name: `create PT session for member: ${memberName} with trainer: ${ptName}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session created successfully for member: ${memberName} with trainer: ${ptName}`,
+          response_data: newSession,
+        },
+        statusCode: 201
       });
-      
-      return success(res, 'PT session created successfully', newSession, 201);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'insert',
+          entity: 'personal_trainer_session',
+          entity_id: null,
+          flag_name: 'create PT session failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to create PT session: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
   update: async (req, res) => {
@@ -321,28 +521,53 @@ export const personalTrainerSessionController = {
 
           const updated = await personalTrainerSessionRepository.update(req.params.id, data);
           
-          // Log audit trail
           const changes = {
             before: oldSession,
             after: updated,
           };
-          await logAudit({
-            action: 'update',
-            entity: 'personal_trainer_session',
-            entity_id: updated.id,
-            flag_name: `update PT session: ${updated.name}`,
-            user_name: req.user?.name || 'system',
-            user_email: req.user?.email || null,
-            user_id: auth_user_id,
-            request_body: req.body,
-            changes,
-            ip_address: getClientIp(req),
-            user_agent: getUserAgent(req),
+          return await logAndRespond({
+            res,
+            success: true,
+            message: 'PT session updated successfully',
+            data: updated,
+            logParams: {
+              action: 'update',
+              entity: 'personal_trainer_session',
+              entity_id: String(updated.id),
+              flag_name: `update PT session: ${updated.name}`,
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: auth_user_id,
+              request_body: req.body,
+              changes,
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: `PT session updated successfully: ${updated.name}`,
+              response_data: updated,
+            },
+            statusCode: 200
           });
-          
-          res.json(updated);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'update',
+          entity: 'personal_trainer_session',
+          entity_id: req.params.id,
+          flag_name: 'update PT session failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to update PT session: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
   delete: async (req, res) => {
@@ -353,24 +578,48 @@ export const personalTrainerSessionController = {
       }
       
       await personalTrainerSessionRepository.delete(req.params.id);
-      
-      // Log audit trail
-      await logAudit({
-        action: 'delete',
-        entity: 'personal_trainer_session',
-        entity_id: req.params.id,
-        flag_name: `delete PT session: ${existing.name}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
-        request_body: { id: req.params.id },
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'PT session deleted successfully',
+        data: { message: 'Session deleted' },
+        logParams: {
+          action: 'delete',
+          entity: 'personal_trainer_session',
+          entity_id: req.params.id,
+          flag_name: `delete PT session: ${existing.name}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { id: req.params.id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session deleted successfully: ${existing.name}`,
+        },
+        statusCode: 200
       });
-      
-      res.json({ message: 'Session deleted' });
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'delete',
+          entity: 'personal_trainer_session',
+          entity_id: req.params.id,
+          flag_name: 'delete PT session failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { id: req.params.id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to delete PT session: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
   book: async (req, res) => {
@@ -412,9 +661,48 @@ export const personalTrainerSessionController = {
           updated_by: auth_user_id,
           updated_at: nowWib,
         });
-        res.status(201).json(newSession);
+
+        return await logAndRespond({
+          res,
+          success: true,
+          message: 'PT session booked successfully',
+          data: newSession,
+          logParams: {
+            action: 'insert',
+            entity: 'personal_trainer_session',
+            entity_id: String(newSession.id),
+            flag_name: `book PT session for member: ${user_member_id} with trainer: ${user_pt_id}`,
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `PT session booked successfully for member: ${user_member_id} with trainer: ${user_pt_id}`,
+          },
+          statusCode: 201
+        });
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'insert',
+          entity: 'personal_trainer_session',
+          entity_id: null,
+          flag_name: 'book PT session failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to book PT session: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -487,24 +775,48 @@ export const personalTrainerSessionController = {
       data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
       // Create session baru
       const newSession = await personalTrainerSessionRepository.create(data);
-      
-      // Log audit trail
-      await logAudit({
-        action: 'insert',
-        entity: 'personal_trainer_session',
-        entity_id: newSession.id,
-        flag_name: `renew PT session for member: ${memberName} with plan: ${planName}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: auth_user_id,
-        request_body: req.body,
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'PT session renewed successfully',
+        data: newSession,
+        logParams: {
+          action: 'insert',
+          entity: 'personal_trainer_session',
+          entity_id: String(newSession.id),
+          flag_name: `renew PT session for member: ${memberName} with plan: ${planName}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session renewed successfully for member: ${memberName} with plan: ${planName}`,
+        },
+        statusCode: 201
       });
-      
-      res.status(201).json(newSession);
     } catch (err) {
-      res.status(500).json({ message: err.message });
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'insert',
+          entity: 'personal_trainer_session',
+          entity_id: null,
+          flag_name: 'renew PT session failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to renew PT session: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 };

@@ -64,7 +64,7 @@ export const userRepository = {
 
     // ambil semua data dulu
     const allUsers = await prisma.$queryRaw`
-      SELECT m.*, u.*
+      SELECT u.id, u.name, u.email, u.date_of_birth, u.phone
       FROM membership m
       JOIN "user" u ON u.id = m.user_id
       WHERE EXTRACT(MONTH FROM u.date_of_birth) = ${month}

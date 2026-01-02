@@ -1,7 +1,8 @@
 import { classPurchaseRepository } from './classpurchase.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import { transactionRepository } from '../transaction/transaction.repository.js';
-import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
+import { logAudit, getClientIp, getUserAgent, logSuccess, logError } from '../../utils/auditLogger.js';
+import { logAndRespond } from '../../utils/logAndRespond.js';
 import { generateInvoicePDF } from '../../utils/invoiceGenerator.js';
 import { emailService } from '../../utils/emailService.js';
 import path from 'path';
@@ -23,18 +24,117 @@ export const classPurchaseController = {
       } else {
         result = await classPurchaseRepository.findAllPaginated({ page, limit });
       }
-      return success(res, 'Class purchases paginated fetched', result);
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Class purchases paginated fetched',
+        data: result,
+        logParams: {
+          action: 'fetch',
+          entity: 'class_purchase',
+          entity_id: null,
+          flag_name: `fetched class purchases paginated`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Fetched class purchases paginated successfully - page: ${page}, limit: ${limit}, search: ${search || 'N/A'}`,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'class_purchase',
+          entity_id: null,
+          flag_name: `fetch class purchases paginated failed`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error fetching class purchases paginated: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
   getById: async (req, res) => {
     try {
       const purchase = await classPurchaseRepository.findById(req.params.id);
-      if (!purchase) return error(res, 'Class purchase not found', null, 404);
-      return success(res, 'Class purchase fetched', purchase);
+      if (!purchase) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Class purchase not found',
+          data: null,
+          logParams: {
+            action: 'fetch',
+            entity: 'class_purchase',
+            entity_id: req.params.id,
+            flag_name: `fetch class purchase detail failed`,
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.params,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Class purchase not found`,
+          },
+          statusCode: 404
+        });
+      }
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Class purchase fetched',
+        data: purchase,
+        logParams: {
+          action: 'fetch',
+          entity: 'class_purchase',
+          entity_id: req.params.id,
+          flag_name: `fetch class purchase detail`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class purchase fetched successfully`,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'class_purchase',
+          entity_id: req.params.id,
+          flag_name: `fetch class purchase detail failed`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error fetching class purchase detail: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
   create: async (req, res) => {
@@ -129,37 +229,109 @@ export const classPurchaseController = {
           }
         }, 5000);
         
+        await logSuccess({
+          action: 'insert',
+          entity: 'class_purchase',
+          entity_id: transaction.id,
+          flag_name: `create class purchase transaction for user: ${purchaseUser?.name || purchaseUser.id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class Purchase Invoice sent successfully`,
+        });
+
         console.log('Class Purchase Invoice sent successfully');
       } catch (emailError) {
+        await logError({
+          action: 'insert',
+          entity: 'class_purchase',
+          entity_id: newPurchase.id,
+          flag_name: `error sending class purchase invoice for user: ${purchaseUser?.name || purchaseUser.id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error generating/sending class purchase invoice: ${cleanPrismaError(emailError)}`,
+        });
+
         console.error('Error generating/sending class purchase invoice:', emailError);
         // Don't fail the class purchase creation if email fails
       }
       
-      // Log audit trail
       const purchaseUser = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(user_id));
-      await logAudit({
-        action: 'insert',
-        entity: 'class_purchase',
-        entity_id: newPurchase.id,
-        flag_name: `create class purchase for user: ${purchaseUser?.name || user_id}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: auth_user_id,
-        request_body: req.body,
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Class purchase created successfully',
+        data: newPurchase,
+        logParams: {
+          action: 'insert',
+          entity: 'class_purchase',
+          entity_id: newPurchase.id,
+          flag_name: `create class purchase for user: ${purchaseUser?.name || user_id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class purchase created successfully`,
+          response_data: newPurchase,
+        },
+        statusCode: 201
       });
-      
-      return success(res, 'Class purchase created successfully', newPurchase, 201);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'insert',
+          entity: 'class_purchase',
+          entity_id: null,
+          flag_name: `error creating class purchase for user: ${req.user?.name || req.user?.id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error creating class purchase: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
   update: async (req, res) => {
     try {
       const existing = await classPurchaseRepository.findById(req.params.id);
       if (!existing) {
-        return error(res, 'Class purchase not found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Class purchase not found',
+          data: null,
+          logParams: {
+            action: 'update',
+            entity: 'class_purchase',
+            entity_id: req.params.id,
+            flag_name: `update class purchase failed - not found`,
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Class purchase not found`,
+          },
+          statusCode: 404
+        });
       }
       
       const user = req.user;
@@ -170,58 +342,126 @@ export const classPurchaseController = {
       const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
       const updated = await classPurchaseRepository.update(req.params.id, data);
       
-      // Log audit trail
       const changes = {
         before: existing,
         after: updated,
       };
       const purchaseUser = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(updated.user_id));
-      await logAudit({
-        action: 'update',
-        entity: 'class_purchase',
-        entity_id: updated.id,
-        flag_name: `update class purchase for user: ${purchaseUser?.name || updated.user_id}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: auth_user_id,
-        request_body: req.body,
-        changes,
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Class purchase updated successfully',
+        data: updated,
+        logParams: {
+          action: 'update',
+          entity: 'class_purchase',
+          entity_id: updated.id,
+          flag_name: `update class purchase for user: ${purchaseUser?.name || updated.user_id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          changes,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class purchase updated successfully`,
+          response_data: updated,
+        },
+        statusCode: 200
       });
-      
-      return success(res, 'Class purchase updated successfully', updated);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'update',
+          entity: 'class_purchase',
+          entity_id: req.params.id,
+          flag_name: `error updating class purchase for user: ${req.user?.name || req.user?.id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error updating class purchase: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
   delete: async (req, res) => {
     try {
       const existing = await classPurchaseRepository.findById(req.params.id);
       if (!existing) {
-        return error(res, 'Class purchase not found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Class purchase not found',
+          data: null,
+          logParams: {
+            action: 'delete',
+            entity: 'class_purchase',
+            entity_id: req.params.id,
+            flag_name: `delete class purchase failed - not found`,
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id || null,
+            request_body: { id: req.params.id },
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Class purchase not found`,
+          },
+          statusCode: 404
+        });
       }
       
       await classPurchaseRepository.delete(req.params.id);
       
-      // Log audit trail
       const purchaseUser = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(existing.user_id));
-      await logAudit({
-        action: 'delete',
-        entity: 'class_purchase',
-        entity_id: req.params.id,
-        flag_name: `delete class purchase for user: ${purchaseUser?.name || existing.user_id}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
-        request_body: { id: req.params.id },
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Class purchase deleted',
+        data: null,
+        logParams: {
+          action: 'delete',
+          entity: 'class_purchase',
+          entity_id: req.params.id,
+          flag_name: `delete class purchase for user: ${purchaseUser?.name || existing.user_id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: { id: req.params.id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class purchase deleted successfully`,
+        },
+        statusCode: 200
       });
-      
-      return success(res, 'Class purchase deleted', null);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'delete',
+          entity: 'class_purchase',
+          entity_id: req.params.id,
+          flag_name: `error deleting class purchase for user: ${req.user?.name || req.user?.id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: { id: req.params.id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error deleting class purchase: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   }
 };

@@ -5,13 +5,14 @@ export async function updateMembershipStatusCron() {
   try {
     const now = new Date();
     
-    // Fetch hanya membership yang tidak deleted dan tidak frozen
+    // Fetch hanya membership yang tidak deleted, tidak frozen, dan tidak transferred
     const memberships = await prisma.membership.findMany({
       where: {
         // is_deleted: false,
         status: {
           not: 'frozen' // Jangan update membership yang sedang frozen
-        }
+        },
+        is_transferred: false // Membership yang sudah transfer tidak diupdate statusnya
       },
       select: {
         id: true,

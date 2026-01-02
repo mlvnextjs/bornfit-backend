@@ -1,22 +1,10 @@
 import { Parser } from 'json2csv';
 import XLSX from 'xlsx';
 import { classReportRepository } from './classReport.repository.js';
-
-// Helper function to format datetime to WIB
-const formatToWIB = (date) => {
-  if (!date) return '';
-  const wibDate = new Date(date);
-  return wibDate.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
-};
-
-// Helper function to format currency
-const formatCurrency = (amount) => {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    minimumFractionDigits: 0
-  }).format(amount);
-};
+import { cleanPrismaError } from '../../../utils/apiResponse.js';
+import { getClientIp, getUserAgent } from '../../../utils/auditLogger.js';
+import { logAndRespond } from '../../../utils/logAndRespond.js';
+import { formatToWIB } from '../../../utils/format.js';
 
 export const classReportController = {
   // Get Class data for table display
@@ -82,7 +70,8 @@ export const classReportController = {
       const endIndex = startIndex + limitNum;
       const paginatedData = formattedData.slice(startIndex, endIndex);
 
-      res.json({
+      return await logAndRespond({
+        res,
         success: true,
         message: 'Class data fetched successfully',
         data: {
@@ -93,14 +82,42 @@ export const classReportController = {
             limit: limitNum,
             total_pages: Math.ceil(formattedData.length / limitNum)
           }
-        }
+        },
+        logParams: {
+          action: 'fetch',
+          entity: 'class_report',
+          entity_id: null,
+          flag_name: 'get class data for table display',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class data fetched successfully: ${paginatedData.length} records returned`,
+        },
+        statusCode: 200
       });
     } catch (error) {
-      console.error('Error getting class data:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to get class data',
-        error: error.message
+        message: cleanPrismaError(error),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'class_report',
+          entity_id: null,
+          flag_name: 'get class data failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch class data: ${error.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -115,16 +132,46 @@ export const classReportController = {
         end_date
       });
 
-      res.json({
+      return await logAndRespond({
+        res,
         success: true,
-        data: summary
+        message: 'Class summary fetched successfully',
+        data: summary,
+        logParams: {
+          action: 'fetch',
+          entity: 'class_report',
+          entity_id: null,
+          flag_name: 'get class summary',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class summary fetched successfully`,
+        },
+        statusCode: 200
       });
     } catch (error) {
-      console.error('Error getting class summary:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to get class summary',
-        error: error.message
+        message: cleanPrismaError(error),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'class_report',
+          entity_id: null,
+          flag_name: 'get class summary failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch class summary: ${error.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -141,6 +188,29 @@ export const classReportController = {
         instructor_id,
         class_type
       });
+
+      if (classes.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No class data found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'class_report',
+            entity_id: null,
+            flag_name: 'export classes CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export classes CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const csvData = classes.map(c => {
         const checkedInCount = c.attendances.filter(a => a.status === 'checked_in').length;
@@ -175,15 +245,51 @@ export const classReportController = {
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Classes CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_report',
+          entity_id: null,
+          flag_name: 'export classes CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Classes CSV exported successfully: ${classes.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'text/csv');
       res.attachment(`classes_${new Date().getTime()}.csv`);
       res.send(csv);
     } catch (error) {
-      console.error('Error exporting classes CSV:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export classes',
-        error: error.message
+        message: cleanPrismaError(error),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_report',
+          entity_id: null,
+          flag_name: 'export classes CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export classes CSV: ${error.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -200,6 +306,29 @@ export const classReportController = {
         instructor_id,
         class_type
       });
+
+      if (classes.length === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No class data found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'class_report',
+            entity_id: null,
+            flag_name: 'export classes Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export classes Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
+      }
 
       const excelData = classes.map(c => {
         const checkedInCount = c.attendances.filter(a => a.status === 'checked_in').length;
@@ -236,15 +365,51 @@ export const classReportController = {
 
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Classes Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_report',
+          entity_id: null,
+          flag_name: 'export classes Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Classes Excel exported successfully: ${classes.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.attachment(`classes_${new Date().getTime()}.xlsx`);
       res.send(buffer);
     } catch (error) {
-      console.error('Error exporting classes Excel:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export classes',
-        error: error.message
+        message: cleanPrismaError(error),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_report',
+          entity_id: null,
+          flag_name: 'export classes Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export classes Excel: ${error.message}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -284,15 +449,52 @@ export const classReportController = {
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Class attendance CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_attendance',
+          entity_id: null,
+          flag_name: 'export class attendance CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class attendance CSV exported successfully: ${attendance.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'text/csv');
       res.attachment(`class_attendance_${new Date().getTime()}.csv`);
       res.send(csv);
     } catch (error) {
       console.error('Error exporting class attendance CSV:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export class attendance',
-        error: error.message
+        message: 'Failed to export class attendance CSV',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_attendance',
+          entity_id: null,
+          flag_name: 'export class attendance failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export class attendance CSV failed: ${cleanPrismaError(error)}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -334,16 +536,54 @@ export const classReportController = {
 
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Class attendance Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_attendance',
+          entity_id: null,
+          flag_name: 'export class attendance Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class attendance Excel exported successfully: ${attendance.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.attachment(`class_attendance_${new Date().getTime()}.xlsx`);
       res.send(buffer);
     } catch (error) {
       console.error('Error exporting class attendance Excel:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export class attendance',
-        error: error.message
+        message: 'Failed to export class attendance Excel',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_attendance',
+          entity_id: null,
+          flag_name: 'export class attendance failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export class attendance Excel failed: ${cleanPrismaError(error)}`,
+        },
+        statusCode: 500
       });
+
     }
   },
 
@@ -379,15 +619,52 @@ export const classReportController = {
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Class purchases CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_purchases',
+          entity_id: null,
+          flag_name: 'export class purchases CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class purchases CSV exported successfully: ${purchases.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'text/csv');
       res.attachment(`class_purchases_${new Date().getTime()}.csv`);
       res.send(csv);
     } catch (error) {
       console.error('Error exporting class purchases CSV:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export class purchases',
-        error: error.message
+        message: 'Failed to export class purchases CSV',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_purchases',
+          entity_id: null,
+          flag_name: 'export class purchases failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export class purchases CSV failed: ${cleanPrismaError(error)}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -426,15 +703,52 @@ export const classReportController = {
 
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Class purchases Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_purchases',
+          entity_id: null,
+          flag_name: 'export class purchases Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class purchases Excel exported successfully: ${purchases.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.attachment(`class_purchases_${new Date().getTime()}.xlsx`);
       res.send(buffer);
     } catch (error) {
       console.error('Error exporting class purchases Excel:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export class purchases',
-        error: error.message
+        message: 'Failed to export class purchases Excel',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'class_purchases',
+          entity_id: null,
+          flag_name: 'export class purchases failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export class purchases Excel failed: ${cleanPrismaError(error)}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -480,15 +794,52 @@ export const classReportController = {
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Event plans CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'event_plans',
+          entity_id: null,
+          flag_name: 'export event plans CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Event plans CSV exported successfully: ${eventPlans.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'text/csv');
       res.attachment(`event_plans_${new Date().getTime()}.csv`);
       res.send(csv);
     } catch (error) {
       console.error('Error exporting event plans CSV:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export event plans',
-        error: error.message
+        message: 'Failed to export event plans CSV',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'event_plans',
+          entity_id: null,
+          flag_name: 'export event plans failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export event plans CSV failed: ${cleanPrismaError(error)}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -536,15 +887,52 @@ export const classReportController = {
 
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Event plans Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'event_plans',
+          entity_id: null,
+          flag_name: 'export event plans Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Event plans Excel exported successfully: ${eventPlans.length} records`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.attachment(`event_plans_${new Date().getTime()}.xlsx`);
       res.send(buffer);
     } catch (error) {
       console.error('Error exporting event plans Excel:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export event plans',
-        error: error.message
+        message: 'Failed to export event plans Excel',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'event_plans',
+          entity_id: null,
+          flag_name: 'export event plans failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export event plans Excel failed: ${cleanPrismaError(error)}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -582,15 +970,52 @@ export const classReportController = {
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Instructor performance CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'instructor_performance',
+          entity_id: null,
+          flag_name: 'export instructor performance CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Instructor performance CSV exported successfully: ${performance.length} instructors`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'text/csv');
       res.attachment(`instructor_performance_${new Date().getTime()}.csv`);
       res.send(csv);
     } catch (error) {
       console.error('Error exporting instructor performance CSV:', error);
-      res.status(500).json({
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export instructor performance',
-        error: error.message
+        message: 'Failed to export instructor performance CSV',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'instructor_performance',
+          entity_id: null,
+          flag_name: 'export instructor performance failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export instructor performance CSV failed: ${cleanPrismaError(error)}`,
+        },
+        statusCode: 500
       });
     }
   },
@@ -630,15 +1055,52 @@ export const classReportController = {
 
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Instructor performance Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'instructor_performance',
+          entity_id: null,
+          flag_name: 'export instructor performance Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Instructor performance Excel exported successfully: ${performance.length} instructors`,
+        },
+        statusCode: 200
+      });
+
       res.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.attachment(`instructor_performance_${new Date().getTime()}.xlsx`);
       res.send(buffer);
     } catch (error) {
-      console.error('Error exporting instructor performance Excel:', error);
-      res.status(500).json({
+      console.error('Error exporting instructor performance Excel:', error);     
+      return await logAndRespond({
+        res,
         success: false,
-        message: 'Failed to export instructor performance',
-        error: error.message
+        message: 'Failed to export instructor performance Excel',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'instructor_performance',
+          entity_id: null,
+          flag_name: 'export instructor performance failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Export instructor performance Excel failed: ${cleanPrismaError(error)}`,
+        },
+        statusCode: 500
       });
     }
   }

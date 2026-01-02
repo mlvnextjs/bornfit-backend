@@ -3,6 +3,7 @@ import prisma from '../../config/database.js';
 import { classAttendanceRepository } from './classattendance.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
+import { logAndRespond } from '../../utils/logAndRespond.js';
 
 
 // Kirim email pengingat H-1 kelas
@@ -49,16 +50,73 @@ export const sendClassReminderEmail = async (req, res) => {
 				`,
 			});
 		}
-		return success(res, 'Email pengingat kelas besok sudah dikirim ke semua member.', null);
+		return await logAndRespond({
+			res,
+			success: true,
+			message: 'Email pengingat kelas besok sudah dikirim ke semua member.',
+			data: null,
+			logParams: {
+				action: 'send',
+				entity: 'class_attendance',
+				entity_id: null,
+				flag_name: `sent class reminder emails`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: null,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Sent class reminder emails successfully`,
+			},
+			statusCode: 200
+		});
 	} catch (err) {
-		return error(res, cleanPrismaError(err), null, 500);
+		return await logAndRespond({
+			res,
+			success: false,
+			message: cleanPrismaError(err),
+			data: null,
+			logParams: {
+				action: 'send',
+				entity: 'class_attendance',
+				entity_id: null,
+				flag_name: `send class reminder emails failed`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: null,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Error sending class reminder emails: ${cleanPrismaError(err)}`,
+			},
+			statusCode: 500
+		});
 	}
 };
 // Utility: Hitung sisa sesi harian dan bulanan member
 export const getMemberSessionLimit = async (req, res) => {
 	try {
 		const member_id = req.user?.id;
-		if (!member_id) return error(res, 'member_id wajib diisi', null, 400);
+		if (!member_id) return await logAndRespond({
+			res,
+			success: false,
+			message: 'member_id wajib diisi',
+			data: null,
+			logParams: {
+				action: 'fetch',
+				entity: 'class_attendance',
+				entity_id: null,
+				flag_name: `fetch member session limit failed - member_id required`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: null,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Member session limit fetch failed: member_id is required`,
+			},
+			statusCode: 400
+		});
 
 		// Ambil semua event plan yang diikuti member (asumsi relasi via attendance)
 		const attendances = await prisma.classAttendance.findMany({
@@ -87,9 +145,47 @@ export const getMemberSessionLimit = async (req, res) => {
 				monthly_limit: plan.unlimited_monthly_session ? 'Unlimited' : plan.monthly_limit - monthlyUsed
 			});
 		}
-		return success(res, 'Member session limit fetched', result);
+		return await logAndRespond({
+			res,
+			success: true,
+			message: 'Member session limit fetched',
+			data: result,
+			logParams: {
+				action: 'fetch',
+				entity: 'class_attendance',
+				entity_id: null,
+				flag_name: `fetched member session limit`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: null,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Fetched member session limit successfully for member ${member_id}`,
+			},
+			statusCode: 200
+		});
 	} catch (err) {
-		return error(res, cleanPrismaError(err), null, 500);
+		return await logAndRespond({
+			res,
+			success: false,
+			message: cleanPrismaError(err),
+			data: null,
+			logParams: {
+				action: 'fetch',
+				entity: 'class_attendance',
+				entity_id: null,
+				flag_name: `fetch member session limit failed`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: null,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Error fetching member session limit: ${cleanPrismaError(err)}`,
+			},
+			statusCode: 500
+		});
 	}
 };
 // Check-in class endpoint
@@ -97,13 +193,89 @@ export const checkinClass = async (req, res) => {
 	try {
 		const attendanceId = req.body.attendance_id;
 		const member_id = req.user?.id;
-		if (!attendanceId || !member_id) return error(res, 'attendance_id dan member_id wajib diisi', null, 400);
+		if (!attendanceId || !member_id) return await logAndRespond({
+			res,
+			success: false,
+			message: 'attendance_id dan member_id wajib diisi',
+			data: null,
+			logParams: {
+				action: 'checkin',
+				entity: 'class_attendance',
+				entity_id: attendanceId || null,
+				flag_name: `checkin class failed - required fields missing`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Check-in failed: attendance_id and member_id are required`,
+			},
+			statusCode: 400
+		});
 
 		// Cari attendance
 		const attendance = await prisma.classAttendance.findUnique({ where: { id: Number(attendanceId) } });
-		if (!attendance) return error(res, 'Booking tidak ditemukan', null, 404);
-		if (attendance.member_id !== member_id) return error(res, 'Tidak boleh check-in booking orang lain', null, 403);
-		if (attendance.status !== 'booked') return error(res, 'Booking sudah tidak bisa check-in', null, 400);
+		if (!attendance) return await logAndRespond({
+			res,
+			success: false,
+			message: 'Booking tidak ditemukan',
+			data: null,
+			logParams: {
+				action: 'checkin',
+				entity: 'class_attendance',
+				entity_id: attendanceId,
+				flag_name: `checkin class failed - booking not found`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Check-in failed: booking with id ${attendanceId} not found`,
+			},
+			statusCode: 404
+		});
+		if (attendance.member_id !== member_id) return await logAndRespond({
+			res,
+			success: false,
+			message: 'Tidak boleh check-in booking orang lain',
+			data: null,
+			logParams: {
+				action: 'checkin',
+				entity: 'class_attendance',
+				entity_id: attendanceId,
+				flag_name: `checkin class failed - unauthorized`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Check-in failed: user ${member_id} cannot check-in booking owned by ${attendance.member_id}`,
+			},
+			statusCode: 403
+		});
+		if (attendance.status !== 'booked') return await logAndRespond({
+			res,
+			success: false,
+			message: 'Booking sudah tidak bisa check-in',
+			data: null,
+			logParams: {
+				action: 'checkin',
+				entity: 'class_attendance',
+				entity_id: attendanceId,
+				flag_name: `checkin class failed - invalid status`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Check-in failed: booking status is ${attendance.status}, must be 'booked'`,
+			},
+			statusCode: 400
+		});
 
 		// Update status ke checked_in dan set waktu check-in
 		const now = new Date();
@@ -111,9 +283,48 @@ export const checkinClass = async (req, res) => {
 			where: { id: attendance.id },
 			data: { status: 'checked_in', checked_in_at: now, updated_by: req.user?.name || null }
 		});
-		return success(res, 'Check-in kelas berhasil', { checked_in_at: now });
+		return await logAndRespond({
+			res,
+			success: true,
+			message: 'Check-in kelas berhasil',
+			data: { checked_in_at: now },
+			logParams: {
+				action: 'checkin',
+				entity: 'class_attendance',
+				entity_id: attendanceId,
+				flag_name: `checkin class success`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Successfully checked in class attendance for booking ${attendanceId}`,
+				response_data: { checked_in_at: now },
+			},
+			statusCode: 200
+		});
 	} catch (err) {
-		return error(res, cleanPrismaError(err), null, 500);
+		return await logAndRespond({
+			res,
+			success: false,
+			message: cleanPrismaError(err),
+			data: null,
+			logParams: {
+				action: 'checkin',
+				entity: 'class_attendance',
+				entity_id: attendanceId || null,
+				flag_name: `checkin class failed - error`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Check-in failed with error: ${cleanPrismaError(err)}`,
+			},
+			statusCode: 500
+		});
 	}
 };
 // Cancel booking endpoint
@@ -121,7 +332,26 @@ export const cancelBooking = async (req, res) => {
 	try {
 		const attendanceId = req.body.attendance_id;
 		const member_id = req.user?.id;
-		if (!attendanceId || !member_id) return error(res, 'attendance_id dan member_id wajib diisi', null, 400);
+		if (!attendanceId || !member_id) return await logAndRespond({
+			res,
+			success: false,
+			message: 'attendance_id dan member_id wajib diisi',
+			data: null,
+			logParams: {
+				action: 'cancel',
+				entity: 'class_attendance',
+				entity_id: attendanceId || null,
+				flag_name: `cancel booking failed - required fields missing`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Cancel booking failed: attendance_id and member_id are required`,
+			},
+			statusCode: 400
+		});
 
 		const auth_user_id = req.user?.id ? String(req.user?.id) : null;
 		const nowUtc = new Date();
@@ -129,18 +359,113 @@ export const cancelBooking = async (req, res) => {
 
 		// Cari attendance
 		const attendance = await prisma.classAttendance.findUnique({ where: { id: Number(attendanceId) } });
-		if (!attendance) return error(res, 'Booking tidak ditemukan', null, 404);
-		if (attendance.member_id !== member_id) return error(res, 'Tidak boleh membatalkan booking orang lain', null, 403);
-		if (attendance.status !== 'booked') return error(res, 'Booking sudah tidak bisa dibatalkan', null, 400);
+		if (!attendance) return await logAndRespond({
+			res,
+			success: false,
+			message: 'Booking tidak ditemukan',
+			data: null,
+			logParams: {
+				action: 'cancel',
+				entity: 'class_attendance',
+				entity_id: attendanceId,
+				flag_name: `cancel booking failed - booking not found`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Cancel booking failed: booking with id ${attendanceId} not found`,
+			},
+			statusCode: 404
+		});
+		if (attendance.member_id !== member_id) return await logAndRespond({
+			res,
+			success: false,
+			message: 'Tidak boleh membatalkan booking orang lain',
+			data: null,
+			logParams: {
+				action: 'cancel',
+				entity: 'class_attendance',
+				entity_id: attendanceId,
+				flag_name: `cancel booking failed - unauthorized`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Cancel booking failed: user ${member_id} cannot cancel booking owned by ${attendance.member_id}`,
+			},
+			statusCode: 403
+		});
+		if (attendance.status !== 'booked') return await logAndRespond({
+			res,
+			success: false,
+			message: 'Booking sudah tidak bisa dibatalkan',
+			data: null,
+			logParams: {
+				action: 'cancel',
+				entity: 'class_attendance',
+				entity_id: attendanceId,
+				flag_name: `cancel booking failed - invalid status`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Cancel booking failed: booking status is ${attendance.status}, must be 'booked'`,
+			},
+			statusCode: 400
+		});
 
 		// Update status ke Cancelled
 		await prisma.classAttendance.update({
 			where: { id: attendance.id },
 			data: { status: 'Cancelled', updated_by: auth_user_id, updated_at: nowWib }
 		});
-		return success(res, 'Booking berhasil dibatalkan', null);
+		return await logAndRespond({
+			res,
+			success: true,
+			message: 'Booking berhasil dibatalkan',
+			data: null,
+			logParams: {
+				action: 'cancel',
+				entity: 'class_attendance',
+				entity_id: attendanceId,
+				flag_name: `cancel booking success`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Successfully cancelled booking ${attendanceId}`,
+			},
+			statusCode: 200
+		});
 	} catch (err) {
-		return error(res, cleanPrismaError(err), null, 500);
+		return await logAndRespond({
+			res,
+			success: false,
+			message: cleanPrismaError(err),
+			data: null,
+			logParams: {
+				action: 'cancel',
+				entity: 'class_attendance',
+				entity_id: attendanceId || null,
+				flag_name: `cancel booking failed - error`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Cancel booking failed with error: ${cleanPrismaError(err)}`,
+			},
+			statusCode: 500
+		});
 	}
 };
 
@@ -149,7 +474,26 @@ export const bookClass = async (req, res) => {
 	try {
 		const { class_id } = req.body;
 		const member_id = req.user?.id;
-		if (!class_id || !member_id) return error(res, 'class_id dan member_id wajib diisi', null, 400);
+		if (!class_id || !member_id) return await logAndRespond({
+			res,
+			success: false,
+			message: 'class_id dan member_id wajib diisi',
+			data: null,
+			logParams: {
+				action: 'book',
+				entity: 'class_attendance',
+				entity_id: null,
+				flag_name: `book class failed - required fields missing`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Book class failed: class_id and member_id are required`,
+			},
+			statusCode: 400
+		});
 
 		const auth_user_id = req.user?.id ? String(req.user?.id) : null;
 		const nowUtc = new Date();
@@ -160,17 +504,74 @@ export const bookClass = async (req, res) => {
 			where: { id: Number(class_id) },
 			include: { event_plan: true, attendances: true }
 		});
-		if (!kelas) return error(res, 'Class tidak ditemukan', null, 404);
+		if (!kelas) return await logAndRespond({
+			res,
+			success: false,
+			message: 'Class tidak ditemukan',
+			data: null,
+			logParams: {
+				action: 'book',
+				entity: 'class_attendance',
+				entity_id: class_id,
+				flag_name: `book class failed - class not found`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Book class failed: class with id ${class_id} not found`,
+			},
+			statusCode: 404
+		});
 
 		// Validasi slot kelas
 		const totalBooked = kelas.attendances.filter(a => a.status === 'booked' || a.status === 'checked_in').length;
 		if (totalBooked >= kelas.event_plan.max_visitor) {
-			return error(res, 'Slot kelas sudah penuh', null, 400);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: 'Slot kelas sudah penuh',
+				data: null,
+				logParams: {
+					action: 'book',
+					entity: 'class_attendance',
+					entity_id: class_id,
+					flag_name: `book class failed - slot full`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.body,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Book class failed: class ${class_id} is full (${totalBooked}/${kelas.event_plan.max_visitor} slots taken)`,
+				},
+				statusCode: 400
+			});
 		}
 
 		// Validasi akses member
 		const user = await prisma.user.findUnique({ where: { id: member_id } });
-		if (!user) return error(res, 'Member tidak ditemukan', null, 404);
+		if (!user) return await logAndRespond({
+			res,
+			success: false,
+			message: 'Member tidak ditemukan',
+			data: null,
+			logParams: {
+				action: 'book',
+				entity: 'class_attendance',
+				entity_id: class_id,
+				flag_name: `book class failed - member not found`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Book class failed: member with id ${member_id} not found`,
+			},
+			statusCode: 404
+		});
 		let hasAccess = false;
 		if (kelas.class_type === 'Membership Only') {
 			const membership = await prisma.membership.findFirst({ where: { user_id: member_id, is_active: true } });
@@ -182,7 +583,26 @@ export const bookClass = async (req, res) => {
 			// Cek apakah punya event plan (bisa custom logic jika ada relasi event plan di user)
 			hasAccess = !!membership; // extend logic jika ada event plan
 		}
-		if (!hasAccess) return error(res, 'Akses member tidak valid untuk kelas ini', null, 403);
+		if (!hasAccess) return await logAndRespond({
+			res,
+			success: false,
+			message: 'Akses member tidak valid untuk kelas ini',
+			data: null,
+			logParams: {
+				action: 'book',
+				entity: 'class_attendance',
+				entity_id: class_id,
+				flag_name: `book class failed - invalid member access`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Book class failed: member ${member_id} does not have access to class ${class_id} (class type: ${kelas.class_type})`,
+			},
+			statusCode: 403
+		});
 
 		// Validasi limit sesi
 		const plan = kelas.event_plan;
@@ -213,7 +633,26 @@ export const bookClass = async (req, res) => {
 			});
 			if (bookedMonth >= plan.monthly_limit) canBook = false;
 		}
-		if (!canBook) return error(res, 'Limit sesi harian/bulanan sudah habis', null, 400);
+		if (!canBook) return await logAndRespond({
+			res,
+			success: false,
+			message: 'Limit sesi harian/bulanan sudah habis',
+			data: null,
+			logParams: {
+				action: 'book',
+				entity: 'class_attendance',
+				entity_id: class_id,
+				flag_name: `book class failed - session limit exceeded`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Book class failed: member ${member_id} has exceeded daily/monthly session limits for class ${class_id}`,
+			},
+			statusCode: 400
+		});
 
 		// Buat booking
 		const attendance = await prisma.classAttendance.create({
@@ -227,9 +666,48 @@ export const bookClass = async (req, res) => {
 				updated_at: nowWib
 			}
 		});
-		return success(res, 'Booking kelas berhasil', attendance, 201);
+		return await logAndRespond({
+			res,
+			success: true,
+			message: 'Booking kelas berhasil',
+			data: attendance,
+			logParams: {
+				action: 'book',
+				entity: 'class_attendance',
+				entity_id: attendance.id,
+				flag_name: `book class success`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Successfully booked class ${class_id} for member ${member_id}, attendance id: ${attendance.id}`,
+				response_data: attendance,
+			},
+			statusCode: 201
+		});
 	} catch (err) {
-		return error(res, cleanPrismaError(err), null, 500);
+		return await logAndRespond({
+			res,
+			success: false,
+			message: cleanPrismaError(err),
+			data: null,
+			logParams: {
+				action: 'book',
+				entity: 'class_attendance',
+				entity_id: class_id || null,
+				flag_name: `book class failed - error`,
+				user_name: req.user?.name || 'system',
+				user_email: req.user?.email || null,
+				user_id: req.user?.id ? String(req.user?.id) : null,
+				request_body: req.body,
+				ip_address: getClientIp(req),
+				user_agent: getUserAgent(req),
+				message: `Book class failed with error: ${cleanPrismaError(err)}`,
+			},
+			statusCode: 500
+		});
 	}
 };
 
@@ -245,9 +723,47 @@ export const classAttendanceController = {
 			} else {
 				result = await classAttendanceRepository.findAllPaginated({ page, limit });
 			}
-			return success(res, 'Class attendances paginated fetched', result);
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Class attendances paginated fetched',
+				data: result,
+				logParams: {
+					action: 'fetch',
+					entity: 'class_attendance',
+					entity_id: null,
+					flag_name: `fetched class attendances paginated`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.query,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Fetched class attendances paginated successfully - page: ${page}, limit: ${limit}, search: ${search || 'N/A'}`,
+				},
+				statusCode: 200
+			});
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'fetch',
+					entity: 'class_attendance',
+					entity_id: null,
+					flag_name: `fetch class attendances paginated failed`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.query,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error fetching class attendances paginated: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 	getAllPaginated: async (req, res) => {
@@ -261,18 +777,114 @@ export const classAttendanceController = {
 			} else {
 				result = await classAttendanceRepository.findAllPaginated({ page, limit });
 			}
-			return success(res, 'Class attendances paginated fetched', result);
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Class attendances paginated fetched',
+				data: result,
+				logParams: {
+					action: 'fetch',
+					entity: 'class_attendance',
+					entity_id: null,
+					flag_name: `fetched class attendances paginated`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.query,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Fetched class attendances paginated successfully - page: ${page}, limit: ${limit}, search: ${search || 'N/A'}`,
+				},
+				statusCode: 200
+			});
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'fetch',
+					entity: 'class_attendance',
+					entity_id: null,
+					flag_name: `fetch class attendances paginated failed`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.query,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error fetching class attendances paginated: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 	getById: async (req, res) => {
 		try {
 			const attendance = await classAttendanceRepository.findById(req.params.id);
-			if (!attendance) return error(res, 'Attendance not found', null, 404);
-			return success(res, 'Attendance fetched', attendance);
+			if (!attendance) return await logAndRespond({
+				res,
+				success: false,
+				message: 'Attendance not found',
+				data: null,
+				logParams: {
+					action: 'fetch',
+					entity: 'class_attendance',
+					entity_id: req.params.id,
+					flag_name: `fetch class attendance by id failed - not found`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.params,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Class attendance with id ${req.params.id} not found`,
+				},
+				statusCode: 404
+			});
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Attendance fetched',
+				data: attendance,
+				logParams: {
+					action: 'fetch',
+					entity: 'class_attendance',
+					entity_id: req.params.id,
+					flag_name: `fetched class attendance by id`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.params,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Fetched class attendance with id ${req.params.id} successfully`,
+					response_data: attendance,
+				},
+				statusCode: 200
+			});
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'fetch',
+					entity: 'class_attendance',
+					entity_id: req.params.id,
+					flag_name: `fetch class attendance by id failed`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.params,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error fetching class attendance by id ${req.params.id}: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 	create: async (req, res) => {
@@ -287,93 +899,205 @@ export const classAttendanceController = {
 			data.created_at = nowWib;
 			data.updated_at = nowWib;
 			const newAttendance = await classAttendanceRepository.create(data);
-			
-			// Log audit trail
+
 			const member = await prisma.user.findUnique({ where: { id: newAttendance.member_id } });
-			await logAudit({
-				action: 'insert',
-				entity: 'class_attendance',
-				entity_id: newAttendance.id,
-				flag_name: `create class attendance for user: ${member?.name || newAttendance.member_id}`,
-				user_name: req.user?.name || 'system',
-				user_email: req.user?.email || null,
-				user_id: auth_user_id,
-				request_body: req.body,
-				ip_address: getClientIp(req),
-				user_agent: getUserAgent(req),
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Attendance created successfully',
+				data: newAttendance,
+				logParams: {
+					action: 'insert',
+					entity: 'class_attendance',
+					entity_id: newAttendance.id,
+					flag_name: `create class attendance for user: ${member?.name || newAttendance.member_id}`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.body,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Created class attendance for user: ${member?.name || newAttendance.member_id} successfully`,
+					response_data: newAttendance,
+				},
+				statusCode: 201
 			});
-			
-			return success(res, 'Attendance created successfully', newAttendance, 201);
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'insert',
+					entity: 'class_attendance',
+					entity_id: null,
+					flag_name: `create class attendance failed`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.body,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error creating class attendance: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 	update: async (req, res) => {
 		try {
 			const existing = await classAttendanceRepository.findById(req.params.id);
 			if (!existing) {
-				return error(res, 'Class attendance not found', null, 404);
+				return await logAndRespond({
+					res,
+					success: false,
+					message: 'Class attendance not found',
+					data: null,
+					logParams: {
+						action: 'update',
+						entity: 'class_attendance',
+						entity_id: req.params.id,
+						flag_name: `update class attendance failed - not found`,
+						user_name: req.user?.name || 'system',
+						user_email: req.user?.email || null,
+						user_id: req.user?.id ? String(req.user?.id) : null,
+						request_body: req.body,
+						ip_address: getClientIp(req),
+						user_agent: getUserAgent(req),
+						message: `Class attendance with id ${req.params.id} not found for update`,
+					},
+					statusCode: 404
+				});
 			}
-			
+
 			const user = req.user;
 			const auth_user_id = req.user?.id ? String(req.user?.id) : null;
 			const nowUtc = new Date();
 			const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
 			const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
 			const updated = await classAttendanceRepository.update(req.params.id, data);
-			
-			// Log audit trail
+
 			const changes = {
 				before: existing,
 				after: updated,
 			};
 			const member = await prisma.user.findUnique({ where: { id: updated.member_id } });
-			await logAudit({
-				action: 'update',
-				entity: 'class_attendance',
-				entity_id: updated.id,
-				flag_name: `update class attendance for user: ${member?.name || updated.member_id}`,
-				user_name: req.user?.name || 'system',
-				user_email: req.user?.email || null,
-				user_id: auth_user_id,
-				request_body: req.body,
-				changes,
-				ip_address: getClientIp(req),
-				user_agent: getUserAgent(req),
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Attendance updated successfully',
+				data: updated,
+				logParams: {
+					action: 'update',
+					entity: 'class_attendance',
+					entity_id: updated.id,
+					flag_name: `update class attendance for user: ${member?.name || updated.member_id}`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.body,
+					changes,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Updated class attendance for user: ${member?.name || updated.member_id} successfully`,
+					response_data: updated,
+				},
+				statusCode: 200
 			});
-			
-			return success(res, 'Attendance updated successfully', updated);
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'update',
+					entity: 'class_attendance',
+					entity_id: req.params.id,
+					flag_name: `update class attendance failed`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.body,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error updating class attendance with id ${req.params.id}: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 	delete: async (req, res) => {
 		try {
 			const existing = await classAttendanceRepository.findById(req.params.id);
 			if (!existing) {
-				return error(res, 'Class attendance not found', null, 404);
+				return await logAndRespond({
+					res,
+					success: false,
+					message: 'Class attendance not found',
+					data: null,
+					logParams: {
+						action: 'delete',
+						entity: 'class_attendance',
+						entity_id: req.params.id,
+						flag_name: `delete class attendance failed - not found`,
+						user_name: req.user?.name || 'system',
+						user_email: req.user?.email || null,
+						user_id: req.user?.id ? String(req.user?.id) : null,
+						request_body: req.params,
+						ip_address: getClientIp(req),
+						user_agent: getUserAgent(req),
+						message: `Class attendance with id ${req.params.id} not found for deletion`,
+					},
+					statusCode: 404
+				});
 			}
-			
+
 			await classAttendanceRepository.delete(req.params.id);
-			
-			// Log audit trail
+
 			const member = await prisma.user.findUnique({ where: { id: existing.member_id } });
-			await logAudit({
-				action: 'delete',
-				entity: 'class_attendance',
-				entity_id: req.params.id,
-				flag_name: `delete class attendance for user: ${member?.name || existing.member_id}`,
-				user_name: req.user?.name || 'system',
-				user_email: req.user?.email || null,
-				user_id: req.user?.id || null,
-				request_body: { id: req.params.id },
-				ip_address: getClientIp(req),
-				user_agent: getUserAgent(req),
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Attendance deleted',
+				data: null,
+				logParams: {
+					action: 'delete',
+					entity: 'class_attendance',
+					entity_id: req.params.id,
+					flag_name: `delete class attendance for user: ${member?.name || existing.member_id}`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.params,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Deleted class attendance for user: ${member?.name || existing.member_id} successfully`,
+				},
+				statusCode: 200
 			});
-			
-			return success(res, 'Attendance deleted', null);
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'delete',
+					entity: 'class_attendance',
+					entity_id: req.params.id,
+					flag_name: `delete class attendance failed`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.params,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error deleting class attendance with id ${req.params.id}: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 };

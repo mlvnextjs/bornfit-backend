@@ -2,6 +2,8 @@ import { checkinPTSessionRepository } from './checkinptsession.repository.js';
 import { checkinRepository } from '../checkin/checkin.repository.js';
 import prisma from '../../config/database.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
+import { getClientIp, getUserAgent, logError, logSuccess } from '../../utils/auditLogger.js';
+import { logAndRespond } from '../../utils/logAndRespond.js';
 
 export const checkinPTSessionController = {
   getAllCheckinPTSessions: async (req, res) => {
@@ -47,8 +49,8 @@ export const checkinPTSessionController = {
       const { userId } = req.params;
       const data = await checkinRepository.findLatestCheckinTimeByUserId(Number(userId));
       return success(res, 'Latest Checkin Time fetched', data);
-    } catch (error) {
-      return error(res, cleanPrismaError(error), null, 500);
+    } catch (err) {
+      return error(res, cleanPrismaError(err), null, 500);
     }
   },
 
@@ -182,9 +184,32 @@ export const checkinPTSessionController = {
   },
 
   checkinV2: async (req, res) => {
+    const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+    console.log("req.body: ", req.body);
     try {
       const { qr_code, latitude, longitude } = req.body;
-      if (!qr_code) return res.status(400).json({ message: 'qr_code is required' });
+      if (!qr_code) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Checkin Failed - qr_code is required',
+          data: null,
+          logParams: {
+            action: 'checkin',
+            entity: 'checkin',
+            entity_id: req.params.id,
+            flag_name: 'checkin - qr_code is null',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.params,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Checkin Failed - qr_code is required`,
+          },
+          statusCode: 400
+        });
+      };
 
       // Cek member berdasarkan qr_code
       const user = await prisma.user.findUnique({ 
@@ -192,14 +217,26 @@ export const checkinPTSessionController = {
       });
 
       if (!user) {
-        // Jika tidak ditemukan member, mungkin ini adalah QR code PT Session.
-        // Kita bisa mengarahkan ke proses PT Session checkin, tetapi karena
-        // Anda ingin *hanya* terinsert ke tabel checkin, kita kembali ke 
-        // validasi member.
-        // Opsi: Anda bisa mengeluarkan respons "QR Code tidak valid" di sini.
-        // Untuk tujuan penggabungan, kita asumsikan QR code yang di-scan adalah 
-        // QR code member (yang sudah dijamin unik).
-        return res.status(404).json({ message: 'QR Code tidak terdaftar sebagai member aktif.' });
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'The QR Code is not registered as an active member',
+          data: null,
+          logParams: {
+            action: 'checkin',
+            entity: 'checkin',
+            entity_id: req.params.id,
+            flag_name: 'checkin - qr_code not valid',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.params,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Checkin Failed - The QR Code is not registered as an active member`,
+          },
+          statusCode: 404
+        });
       }
 
       // Validasi Membership
@@ -208,7 +245,26 @@ export const checkinPTSessionController = {
       });
 
       if (!membership) {
-        return res.status(400).json({ message: 'Membership not found.' });
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Membership not found',
+          data: null,
+          logParams: {
+            action: 'checkin',
+            entity: 'checkin',
+            entity_id: req.params.id,
+            flag_name: 'checkin - membership not found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.params,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Checkin Failed - Membership not found`,
+          },
+          statusCode: 404
+        });
       }
 
         // Ambil data membership plan
@@ -228,11 +284,49 @@ export const checkinPTSessionController = {
       const endDateAsUtc = new Date(endDate.getTime() - 7 * 60 * 60 * 1000); 
       
       if (membership.status === 'frozen') {
-        return res.status(400).json({ message: 'Membership is currently frozen. Please contact admin to unfreeze.' });
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Checkin Failed - Membership is currently frozen. Please contact admin to unfreeze',
+          data: null,
+          logParams: {
+            action: 'checkin',
+            entity: 'checkin',
+            entity_id: req.params.id,
+            flag_name: 'checkin - membership status freeze',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.params,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Checkin Failed - Membership is currently frozen. Please contact admin to unfreeze`,
+          },
+          statusCode: 400
+        });
       }
 
       if (membership.is_active === false || endDateAsUtc < nowUtc) {
-        return res.status(400).json({ message: 'Your membership is no longer active or has expired.' });
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Checkin Failed - Your membership is no longer active or has expired.',
+          data: null,
+          logParams: {
+            action: 'checkin',
+            entity: 'checkin',
+            entity_id: req.params.id,
+            flag_name: 'checkin - membership not active / expired',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Checkin Failed - Your membership is no longer active or has expired`,
+          },
+          statusCode: 400
+        });
       }
 
       // --- PENCATATAN CHECK-IN UTAMA (HANYA SATU TABEL) ---
@@ -256,6 +350,22 @@ export const checkinPTSessionController = {
           orderBy: { created_at: 'desc' },
       });
 
+      if (!ptsessionsRaw) {
+        await logError({
+          action: 'checkin',
+          entity: 'checkin',
+          entity_id: req.params.id,
+          flag_name: 'checkin - ptsession not active',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Warning checkin - Membership does not have a pt session`,
+        });
+      }
+
       const ptsessions = await Promise.all(ptsessionsRaw.map(async (ptsession) => {
           const ptplan = await prisma.pTSessionPlan.findUnique({ where: { id: ptsession.pt_session_plan_id } });
           const trainer = await prisma.user.findUnique({ where: { id: ptsession.user_pt_id } });
@@ -269,29 +379,66 @@ export const checkinPTSessionController = {
                   photo: trainer.photo || null,
               } : null,
           };
-      }));
+      }));      
 
       // Bersihkan data user dari password sebelum respons
       const { password, ...userDetail } = user;
-      
-      return res.status(201).json({
-        message: `Check-in berhasil untuk ${user.name} pada ${nowWib.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}`,
-        data: {
-          ...checkin,
-          user: {
-            ...userDetail,
-            photo: userDetail.photo || null,
-              membership: membership,
-              membership_plan: membershipPlan,
-          },
-          ptsessions: ptsessions, // Mengganti ptsession dengan ptsessions (list)
-          type: "membership", // Tipe utama check-in adalah membership
-        }
-      });
+      const message = `Check-in successful for ${user.name} on ${nowUtc.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}`;
+      const data = {
+        ...checkin,
+        user: {
+          ...userDetail,
+          photo: userDetail.photo || null,
+            membership: membership,
+            membership_plan: membershipPlan,
+        },
+        ptsessions: ptsessions,
+        type: "membership",
+      };
 
+      return await logAndRespond({
+        res,
+        success: true,
+        message,
+        data,
+        logParams: {
+          action: 'checkin',
+          entity: 'checkin',
+          entity_id: checkin.id,
+          flag_name: `checkin - Success (${user.name})`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message,
+          response_data: data,
+        },
+        statusCode: 201
+      });
     } catch (err) {
       console.error(err);
-      res.status(500).json({ message: 'Terjadi kesalahan server: ' + err.message });
+      return await logAndRespond({
+        res,
+        success: false,
+        message: `Error Checkin : ${err.message}`,
+        data: null,
+        logParams: {
+          action: 'checkin',
+          entity: 'checkin',
+          entity_id: req.params.id,
+          flag_name: 'checkin - Error',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error Checkin : ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 };

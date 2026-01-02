@@ -7,35 +7,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 /**
- * Format date to Indonesian format
- */
-function formatDate(date) {
-  return new Date(date).toLocaleDateString('id-ID', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  });
-}
-
-/**
- * Format date to short format (DD MMM YYYY)
- */
-function formatDateShort(date) {
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const d = new Date(date);
-  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-/**
- * Format currency to IDR
- */
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('id-ID', {
-    minimumFractionDigits: 0,
-  }).format(amount);
-}
-
-/**
  * Generate Agreement PDF for Membership (sesuai template)
  */
 export async function generateAgreementPDF(transaction, membership, membershipPlan, user, outputPath) {

@@ -7,6 +7,6 @@ const router = express.Router();
 router.get('/', authenticateJWT, authorizeAdmin, checkinPTSessionController.getAllCheckinPTSessionsV2);
 router.get('/user/:userId', authenticateJWT, checkinPTSessionController.getCheckinPTSessionsByUserIdV2);
 router.get('/latest-time/:userId', authenticateJWT, checkinPTSessionController.getLatestCheckinTimeByUserId);
-router.post('/checkin', checkinPTSessionController.checkinV2);
+router.post('/checkin', authenticateJWT, checkinPTSessionController.checkinV2);
 
 export default router;

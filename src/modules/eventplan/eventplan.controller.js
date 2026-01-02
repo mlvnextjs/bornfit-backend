@@ -1,6 +1,7 @@
 import { eventPlanRepository } from './eventplan.repository.js';
-import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
-import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
+import { cleanPrismaError } from '../../utils/apiResponse.js';
+import { getClientIp, getUserAgent, logSuccess, logError } from '../../utils/auditLogger.js';
+import { logAndRespond } from '../../utils/logAndRespond.js';
 
 export const eventPlanController = {
 	getAll: async (req, res) => {
@@ -11,9 +12,48 @@ export const eventPlanController = {
 			const is_active = req.query.is_active;
 			let result;
 			result = await eventPlanRepository.findAllPaginated({ page, limit, search, is_active });
-			return success(res, 'Event plans paginated fetched', result);
+
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Event plans paginated fetched',
+				data: result,
+				logParams: {
+					action: 'fetch',
+					entity: 'event_plan',
+					entity_id: null,
+					flag_name: `view event plans paginated`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.query,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Fetched ${result.plans.length} of ${result.total} event plans`,
+				},
+				statusCode: 200
+			});
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'fetch',
+					entity: 'event_plan',
+					entity_id: null,
+					flag_name: `view event plans paginated`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.query,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error fetching event plans paginated: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 	getAllPaginated: async (req, res) => {
@@ -24,18 +64,118 @@ export const eventPlanController = {
 			const is_active = req.query.is_active;
 			let result;
 			result = await eventPlanRepository.findAllPaginated({ page, limit, search, is_active });
-			return success(res, 'Event plans paginated fetched', result);
+			
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Event plans paginated fetched',
+				data: result,
+				logParams: {
+					action: 'fetch',
+					entity: 'event_plan',
+					entity_id: null,
+					flag_name: `view event plans paginated`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.query,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Fetched ${result.plans.length} of ${result.total} event plans`,
+				},
+				statusCode: 200
+			});
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'fetch',
+					entity: 'event_plan',
+					entity_id: null,
+					flag_name: `view event plans paginated`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.query,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error fetching event plans paginated: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 	getById: async (req, res) => {
 		try {
 			const plan = await eventPlanRepository.findById(req.params.id);
-			if (!plan) return error(res, 'Event plan not found', null, 404);
-			return success(res, 'Event plan fetched', plan);
+			if (!plan) {
+				return await logAndRespond({
+					res,
+					success: false,
+					message: 'Event plan not found',
+					data: null,
+					logParams: {
+						action: 'fetch',
+						entity: 'event_plan',
+						entity_id: req.params.id,
+						flag_name: `view event plan detail`,
+						user_name: req.user?.name || 'system',
+						user_email: req.user?.email || null,
+						user_id: req.user?.id ? String(req.user?.id) : null,
+						request_body: req.params,
+						ip_address: getClientIp(req),
+						user_agent: getUserAgent(req),
+						message: `Event plan not found`,
+					},
+					statusCode: 404
+				});
+			}
+
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Event plan fetched',
+				data: plan,
+				logParams: {
+					action: 'fetch',
+					entity: 'event_plan',
+					entity_id: req.params.id,
+					flag_name: `view event plan detail`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.params,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Event plan fetched`,
+					response_data: plan,
+				},
+				statusCode: 200
+			});
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'fetch',
+					entity: 'event_plan',
+					entity_id: req.params.id,
+					flag_name: `view event plan detail`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.params,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error fetching event plan: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 	create: async (req, res) => {
@@ -52,29 +192,74 @@ export const eventPlanController = {
 			data.updated_at = nowWib;
 
 			const newPlan = await eventPlanRepository.create(data);		
-			// Log audit trail
-			await logAudit({
-				action: 'insert',
-				entity: 'event_plan',
-				entity_id: newPlan.id,
-				flag_name: `insert event plan: ${newPlan.name}`,
-				user_name: req.user?.name || 'system',
-				user_email: req.user?.email || null,
-				user_id: auth_user_id,
-				request_body: req.body,
-				ip_address: getClientIp(req),
-				user_agent: getUserAgent(req),
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Event plan created successfully',
+				data: newPlan,
+				logParams: {
+					action: 'insert',
+					entity: 'event_plan',
+					entity_id: newPlan.id,
+					flag_name: `insert event plan: ${newPlan.name}`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: auth_user_id,
+					request_body: req.body,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Event plan created successfully`,
+					response_data: newPlan,
+				},
+				statusCode: 201
 			});
-			return success(res, 'Event plan created successfully', newPlan, 201);
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'insert',
+					entity: 'event_plan',
+					entity_id: null,
+					flag_name: `insert event plan`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.body,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error creating event plan: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 	update: async (req, res) => {
 		try {
 			const existing = await eventPlanRepository.findById(req.params.id);
 			if (!existing) {
-				return error(res, 'Event plan not found', null, 404);
+				return await logAndRespond({
+					res,
+					success: false,
+					message: 'Event plan not found',
+					data: null,
+					logParams: {
+						action: 'update',
+						entity: 'event_plan',
+						entity_id: req.params.id,
+						flag_name: `update event plan`,
+						user_name: req.user?.name || 'system',
+						user_email: req.user?.email || null,
+						user_id: req.user?.id ? String(req.user?.id) : null,
+						request_body: req.body,
+						ip_address: getClientIp(req),
+						user_agent: getUserAgent(req),
+						message: `Event plan not found`,
+					},
+					statusCode: 404
+				});
 			}
 			
 			const user = req.user;
@@ -85,56 +270,123 @@ export const eventPlanController = {
 			const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
 			const updated = await eventPlanRepository.update(req.params.id, data);
 			
-			// Log audit trail
 			const changes = {
 				before: existing,
 				after: updated,
 			};
-			await logAudit({
-				action: 'update',
-				entity: 'event_plan',
-				entity_id: updated.id,
-				flag_name: `update event plan: ${updated.name}`,
-				user_name: req.user?.name || 'system',
-				user_email: req.user?.email || null,
-				user_id: auth_user_id,
-				request_body: req.body,
-				changes,
-				ip_address: getClientIp(req),
-				user_agent: getUserAgent(req),
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Event plan updated successfully',
+				data: updated,
+				logParams: {
+					action: 'update',
+					entity: 'event_plan',
+					entity_id: updated.id,
+					flag_name: `update event plan: ${updated.name}`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: auth_user_id,
+					request_body: req.body,
+					changes,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Event plan updated successfully`,
+					response_data: updated,
+				},
+				statusCode: 200
 			});
-			
-			return success(res, 'Event plan updated successfully', updated);
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'update',
+					entity: 'event_plan',
+					entity_id: req.params.id,
+					flag_name: `update event plan`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: req.body,
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error updating event plan: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 	delete: async (req, res) => {
 		try {
 			const existing = await eventPlanRepository.findById(req.params.id);
 			if (!existing) {
-				return error(res, 'Event plan not found', null, 404);
+				return await logAndRespond({
+					res,
+					success: false,
+					message: 'Event plan not found',
+					data: null,
+					logParams: {
+						action: 'delete',
+						entity: 'event_plan',
+						entity_id: req.params.id,
+						flag_name: `delete event plan`,
+						user_name: req.user?.name || 'system',
+						user_email: req.user?.email || null,
+						user_id: req.user?.id ? String(req.user?.id) : null,
+						request_body: { id: req.params.id },
+						ip_address: getClientIp(req),
+						user_agent: getUserAgent(req),
+						message: `Event plan not found`,
+					},
+					statusCode: 404
+				});
 			}
 			
 			await eventPlanRepository.delete(req.params.id);
-			
-			// Log audit trail
-			await logAudit({
-				action: 'delete',
-				entity: 'event_plan',
-				entity_id: req.params.id,
-				flag_name: `delete event plan: ${existing.name}`,
-				user_name: req.user?.name || 'system',
-				user_email: req.user?.email || null,
-				user_id: req.user?.id || null,
-				request_body: { id: req.params.id },
-				ip_address: getClientIp(req),
-				user_agent: getUserAgent(req),
+			return await logAndRespond({
+				res,
+				success: true,
+				message: 'Event plan deleted',
+				data: null,
+				logParams: {
+					action: 'delete',
+					entity: 'event_plan',
+					entity_id: req.params.id,
+					flag_name: `delete event plan: ${existing.name}`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id || null,
+					request_body: { id: req.params.id },
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Event plan ${existing.name} deleted successfully`,
+				},
+				statusCode: 200
 			});
-			
-			return success(res, 'Event plan deleted', null);
 		} catch (err) {
-			return error(res, cleanPrismaError(err), null, 500);
+			return await logAndRespond({
+				res,
+				success: false,
+				message: cleanPrismaError(err),
+				data: null,
+				logParams: {
+					action: 'delete',
+					entity: 'event_plan',
+					entity_id: req.params.id,
+					flag_name: `delete event plan`,
+					user_name: req.user?.name || 'system',
+					user_email: req.user?.email || null,
+					user_id: req.user?.id ? String(req.user?.id) : null,
+					request_body: { id: req.params.id },
+					ip_address: getClientIp(req),
+					user_agent: getUserAgent(req),
+					message: `Error deleting event plan: ${cleanPrismaError(err)}`,
+				},
+				statusCode: 500
+			});
 		}
 	},
 };

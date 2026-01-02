@@ -1,7 +1,9 @@
 import { membershipReportRepository } from './membershipReport.repository.js';
 import { Parser } from 'json2csv';
 import xlsx from 'xlsx';
-import { success, error } from '../../../utils/apiResponse.js';
+import { success, error, cleanPrismaError } from '../../../utils/apiResponse.js';
+import { getClientIp, getUserAgent } from '../../../utils/auditLogger.js';
+import { logAndRespond } from '../../../utils/logAndRespond.js';
 
 export const membershipReportController = {
   // Get membership data for table display
@@ -53,17 +55,55 @@ export const membershipReportController = {
       const endIndex = startIndex + limitNum;
       const paginatedData = formattedData.slice(startIndex, endIndex);
 
-      return success(res, 'Membership data fetched successfully', {
-        data: paginatedData,
-        pagination: {
-          total: formattedData.length,
-          page: pageNum,
-          limit: limitNum,
-          total_pages: Math.ceil(formattedData.length / limitNum)
-        }
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership data fetched successfully',
+        data: {
+          data: paginatedData,
+          pagination: {
+            total: formattedData.length,
+            page: pageNum,
+            limit: limitNum,
+            total_pages: Math.ceil(formattedData.length / limitNum)
+          }
+        },
+        logParams: {
+          action: 'fetch',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'get membership data for table display',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership data fetched successfully: ${paginatedData.length} records returned`,
+        },
+        statusCode: 200
       });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'get membership data failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch membership data: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -77,9 +117,47 @@ export const membershipReportController = {
         end_date
       });
       
-      return success(res, 'Membership summary fetched successfully', summary);
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership summary fetched successfully',
+        data: summary,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'get membership summary',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership summary fetched successfully`,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'get membership summary failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch membership summary: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -96,7 +174,26 @@ export const membershipReportController = {
       });
 
       if (memberships.length === 0) {
-        return error(res, 'No data found for the given filters', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No data found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'membership_report',
+            entity_id: null,
+            flag_name: 'export membership CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export membership CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk CSV
@@ -121,6 +218,28 @@ export const membershipReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Membership CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export membership CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership CSV exported successfully: ${memberships.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `membership-report-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -130,7 +249,26 @@ export const membershipReportController = {
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export membership CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export membership CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -147,7 +285,26 @@ export const membershipReportController = {
       });
 
       if (memberships.length === 0) {
-        return error(res, 'No data found for the given filters', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No data found for the given filters',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'membership_report',
+            entity_id: null,
+            flag_name: 'export membership Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export membership Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk Excel
@@ -196,6 +353,28 @@ export const membershipReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Membership Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export membership Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership Excel exported successfully: ${memberships.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `membership-report-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -203,7 +382,26 @@ export const membershipReportController = {
       
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export membership Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export membership Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -218,7 +416,26 @@ export const membershipReportController = {
       );
 
       if (memberships.length === 0) {
-        return error(res, 'No expiring memberships found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No expiring memberships found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'membership_report',
+            entity_id: null,
+            flag_name: 'export expiring memberships CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Export expiring memberships CSV failed: No expiring memberships found within ${days} days`,
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk CSV
@@ -240,6 +457,28 @@ export const membershipReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Expiring memberships CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export expiring memberships CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Expiring memberships CSV exported successfully: ${memberships.length} records within ${days} days`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `expiring-memberships-${days}days-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -248,7 +487,26 @@ export const membershipReportController = {
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export expiring memberships CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export expiring memberships CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -263,7 +521,26 @@ export const membershipReportController = {
       );
 
       if (memberships.length === 0) {
-        return error(res, 'No expiring memberships found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No expiring memberships found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'membership_report',
+            entity_id: null,
+            flag_name: 'export expiring memberships Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Export expiring memberships Excel failed: No expiring memberships found within ${days} days`,
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk Excel
@@ -303,6 +580,28 @@ export const membershipReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Expiring memberships Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export expiring memberships Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Expiring memberships Excel exported successfully: ${memberships.length} records within ${days} days`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `expiring-memberships-${days}days-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -310,7 +609,26 @@ export const membershipReportController = {
       
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export expiring memberships Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export expiring memberships Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -325,7 +643,26 @@ export const membershipReportController = {
       });
 
       if (memberships.length === 0) {
-        return error(res, 'No new members found for the given period', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No new members found for the given period',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'membership_report',
+            entity_id: null,
+            flag_name: 'export new members CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export new members CSV failed: No new members found for the given period',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk CSV
@@ -347,6 +684,28 @@ export const membershipReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'New members CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export new members CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `New members CSV exported successfully: ${memberships.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `new-members-report-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -355,7 +714,26 @@ export const membershipReportController = {
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export new members CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export new members CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -370,7 +748,26 @@ export const membershipReportController = {
       });
 
       if (memberships.length === 0) {
-        return error(res, 'No new members found for the given period', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No new members found for the given period',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'membership_report',
+            entity_id: null,
+            flag_name: 'export new members Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export new members Excel failed: No new members found for the given period',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk Excel
@@ -413,6 +810,28 @@ export const membershipReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'New members Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export new members Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `New members Excel exported successfully: ${memberships.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `new-members-report-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -420,7 +839,26 @@ export const membershipReportController = {
       
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'membership_report',
+          entity_id: null,
+          flag_name: 'export new members Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export new members Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   }
 };

@@ -115,6 +115,7 @@ model Membership {
   final_price             Float @default(0)
   status                  String   // active, expired, cancelled, pending
   is_active               Boolean  @default(true)
+  is_transferred          Boolean  @default(false)
   previous_membership_id Int?
   created_at              DateTime @default(now())
   created_by              String?
@@ -463,6 +464,13 @@ model AuditLog {
   changes       String?  @db.Text // JSON string of before/after changes
   ip_address    String?
   user_agent    String?
+  
+  status        String   @default("success") // success, error, warning
+  message       String?  @db.Text // Success or error message
+  error_code    String?  // HTTP status code or custom error code
+  error_stack   String?  @db.Text // Stack trace for debugging (only for errors)
+  response_data String?  @db.Text // JSON string of response data (optional)
+  
   created_at    DateTime @default(now())
 
   @@map("audit_log")
@@ -470,4 +478,5 @@ model AuditLog {
   @@index([action])
   @@index([entity])
   @@index([user_id])
+  @@index([status])
 }

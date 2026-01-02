@@ -1,7 +1,8 @@
 import { membershipFreezeRepository } from './membershipFreeze.repository.js';
 import { membershipRepository } from '../membership/membership.repository.js';
-import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
-import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
+import { cleanPrismaError } from '../../utils/apiResponse.js';
+import { logAndRespond } from '../../utils/logAndRespond.js';
+import { getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 
 export const membershipFreezeController = {
   getAll: async (req, res) => {
@@ -34,15 +35,53 @@ export const membershipFreezeController = {
       const startIdx = (page - 1) * limit;
       const endIdx = startIdx + parseInt(limit);
       const paginated = filtered.slice(startIdx, endIdx);
-      
-      return success(res, 'Membership freezes fetched successfully', {
-        page: parseInt(page),
-        limit: parseInt(limit),
-        total: filtered.length,
-        freezes: paginated
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership freezes fetched successfully',
+        data: {
+          page: parseInt(page),
+          limit: parseInt(limit),
+          total: filtered.length,
+          freezes: paginated
+        },
+        logParams: {
+          action: 'fetch',
+          entity: 'membership_freeze',
+          entity_id: null,
+          flag_name: 'fetch membership freezes',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Fetched ${paginated.length} of ${filtered.length} membership freezes`,
+        },
+        statusCode: 200
       });
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership_freeze',
+          entity_id: null,
+          flag_name: 'fetch membership freezes',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error fetching membership freezes: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
   
@@ -50,11 +89,70 @@ export const membershipFreezeController = {
     try {
       const freeze = await membershipFreezeRepository.findById(req.params.id);
       if (!freeze) {
-        return error(res, 'Membership freeze not found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Membership freeze not found',
+          data: null,
+          logParams: {
+            action: 'fetch',
+            entity: 'membership_freeze',
+            entity_id: req.params.id,
+            flag_name: 'fetch membership freeze',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.params,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Membership freeze not found',
+          },
+          statusCode: 404
+        });
       }
-      return success(res, 'Membership freeze fetched successfully', freeze);
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership freeze fetched successfully',
+        data: freeze,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership_freeze',
+          entity_id: req.params.id,
+          flag_name: 'fetch membership freeze',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: 'Fetched membership freeze successfully',
+          response_data: freeze,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'membership_freeze',
+          entity_id: req.params.id,
+          flag_name: 'fetch membership freeze',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error fetching membership freeze: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
   
@@ -74,16 +172,73 @@ export const membershipFreezeController = {
       // Validasi membership harus aktif
       const membership = await membershipRepository.findById(data.membership_id);
       if (!membership) {
-        return error(res, 'Membership not found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Membership not found',
+          data: null,
+          logParams: {
+            action: 'insert',
+            entity: 'membership_freeze',
+            entity_id: null,
+            flag_name: 'create membership freeze failed - membership not found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Membership not found for ID: ${data.membership_id}`,
+          },
+          statusCode: 404
+        });
       }
       if (membership.status !== 'active') {
-        return error(res, 'Can only freeze active membership', null, 400);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Can only freeze active membership',
+          data: null,
+          logParams: {
+            action: 'insert',
+            entity: 'membership_freeze',
+            entity_id: null,
+            flag_name: 'create membership freeze failed - membership not active',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Membership is not active for ID: ${data.membership_id}`,
+          },
+          statusCode: 400
+        });
       }
       
       // Cek apakah sudah ada freeze aktif
       const existingFreeze = await membershipFreezeRepository.findByMembershipId(data.membership_id);
       if (existingFreeze && existingFreeze.length > 0) {
-        return error(res, 'Membership already has an active freeze', null, 400);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Membership already has an active freeze',
+          data: null,
+          logParams: {
+            action: 'insert',
+            entity: 'membership_freeze',
+            entity_id: null,
+            flag_name: 'create membership freeze failed - active freeze exists',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Active membership freeze already exists for membership ID: ${data.membership_id}`,
+          },
+          statusCode: 400
+        });
       }
       
       // Set status default
@@ -112,23 +267,48 @@ export const membershipFreezeController = {
       // Enrich response
       const enrichedFreeze = await membershipFreezeRepository.findById(freeze.id);
       
-      // Log audit trail
-      await logAudit({
-        action: 'insert',
-        entity: 'membership_freeze',
-        entity_id: freeze.id,
-        flag_name: `freeze membership for user: ${membership.user?.name || data.membership_id}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: auth_user_id,
-        request_body: req.body,
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership freeze created successfully',
+        data: enrichedFreeze,
+        logParams: {
+          action: 'insert',
+          entity: 'membership_freeze',
+          entity_id: freeze.id,
+          flag_name: `freeze membership for user: ${membership.user?.name || data.membership_id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership freeze created successfully`,
+          response_data: enrichedFreeze,
+        },
+        statusCode: 201
       });
-      
-      return success(res, 'Membership freeze created successfully', enrichedFreeze, 201);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'insert',
+          entity: 'membership_freeze',
+          entity_id: null,
+          flag_name: 'create membership freeze failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error creating membership freeze: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
   
@@ -145,7 +325,26 @@ export const membershipFreezeController = {
       
       const freeze = await membershipFreezeRepository.findById(req.params.id);
       if (!freeze) {
-        return error(res, 'Membership freeze not found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Membership freeze not found',
+          data: null,
+          logParams: {
+            action: 'update',
+            entity: 'membership_freeze',
+            entity_id: req.params.id,
+            flag_name: 'update membership freeze failed - not found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Membership freeze not found for ID: ${req.params.id}`,
+          },
+          statusCode: 404
+        });
       }
       
       // Jika status berubah menjadi completed, set unfreeze_at dan kembalikan membership ke active
@@ -189,28 +388,54 @@ export const membershipFreezeController = {
       // Enrich response
       const enrichedFreeze = await membershipFreezeRepository.findById(updated.id);
       
-      // Log audit trail
       const changes = {
         before: freeze,
         after: updated,
       };
-      await logAudit({
-        action: 'update',
-        entity: 'membership_freeze',
-        entity_id: updated.id,
-        flag_name: `update freeze status to ${updated.status}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: auth_user_id,
-        request_body: req.body,
-        changes,
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership freeze updated successfully',
+        data: enrichedFreeze,
+        logParams: {
+          action: 'update',
+          entity: 'membership_freeze',
+          entity_id: updated.id,
+          flag_name: `update freeze status to ${updated.status}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          changes,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership freeze updated successfully`,
+          response_data: enrichedFreeze,
+        },
+        statusCode: 200
       });
-      
-      return success(res, 'Membership freeze updated successfully', enrichedFreeze);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'update',
+          entity: 'membership_freeze',
+          entity_id: req.params.id,
+          flag_name: 'update membership freeze failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error updating membership freeze: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
   
@@ -218,28 +443,72 @@ export const membershipFreezeController = {
     try {
       const existing = await membershipFreezeRepository.findById(req.params.id);
       if (!existing) {
-        return error(res, 'Membership freeze not found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Membership freeze not found',
+          data: null,
+          logParams: {
+            action: 'delete',
+            entity: 'membership_freeze',
+            entity_id: req.params.id,
+            flag_name: 'delete membership freeze failed - not found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: { id: req.params.id },
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Membership freeze not found for ID: ${req.params.id}`,
+          },
+          statusCode: 404
+        });
       }
       
       await membershipFreezeRepository.delete(req.params.id);
       
-      // Log audit trail
-      await logAudit({
-        action: 'delete',
-        entity: 'membership_freeze',
-        entity_id: req.params.id,
-        flag_name: `delete membership freeze`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: req.user?.id || null,
-        request_body: { id: req.params.id },
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership freeze deleted successfully',
+        data: null,
+        logParams: {
+          action: 'delete',
+          entity: 'membership_freeze',
+          entity_id: req.params.id,
+          flag_name: 'delete membership freeze',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { id: req.params.id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership freeze ${existing.name} deleted successfully`,
+          response_data: { id: req.params.id, is_deleted: true }
+        },
+        statusCode: 200
       });
-      
-      return success(res, 'Membership freeze deleted successfully', null);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'delete',
+          entity: 'membership_freeze',
+          entity_id: req.params.id,
+          flag_name: 'delete membership freeze failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { id: req.params.id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error deleting membership freeze: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
   
@@ -249,11 +518,49 @@ export const membershipFreezeController = {
       const auth_user_id = req.user?.id ? String(req.user?.id) : null;
       const freeze = await membershipFreezeRepository.findById(req.params.id);
       if (!freeze) {
-        return error(res, 'Membership freeze not found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Membership freeze not found',
+          data: null,
+          logParams: {
+            action: 'unfreeze',
+            entity: 'membership_freeze',
+            entity_id: req.params.id,
+            flag_name: 'unfreeze membership failed - not found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: { freeze_id: req.params.id },
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Membership freeze not found for ID: ${req.params.id}`,
+          },
+          statusCode: 404
+        });
       }
       
       if (freeze.status !== 'active') {
-        return error(res, 'Freeze is not active', null, 400);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Freeze is not active',
+          data: null,
+          logParams: {
+            action: 'unfreeze',
+            entity: 'membership_freeze',
+            entity_id: req.params.id,
+            flag_name: 'unfreeze membership failed - freeze not active',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: { freeze_id: req.params.id },
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Membership freeze is not active for ID: ${req.params.id}`,
+          },
+          statusCode: 400
+        });
       }
       
       const nowUtc = new Date();
@@ -288,28 +595,54 @@ export const membershipFreezeController = {
       // Enrich response
       const enrichedFreeze = await membershipFreezeRepository.findById(updated.id);
       
-      // Log audit trail
       const changes = {
         before: freeze,
         after: updated,
       };
-      await logAudit({
-        action: 'update',
-        entity: 'membership_freeze',
-        entity_id: updated.id,
-        flag_name: `unfreeze membership for user: ${membership.user?.name || freeze.membership_id}`,
-        user_name: req.user?.name || 'system',
-        user_email: req.user?.email || null,
-        user_id: auth_user_id,
-        request_body: { freeze_id: req.params.id, action: 'unfreeze' },
-        changes,
-        ip_address: getClientIp(req),
-        user_agent: getUserAgent(req),
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership unfrozen successfully',
+        data: enrichedFreeze,
+        logParams: {
+          action: 'unfreeze',
+          entity: 'membership_freeze',
+          entity_id: updated.id,
+          flag_name: `unfreeze membership for user: ${membership.user?.name || freeze.membership_id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: { freeze_id: req.params.id, action: 'unfreeze' },
+          changes,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership unfrozen successfully`,
+          response_data: enrichedFreeze,
+        },
+        statusCode: 200
       });
-      
-      return success(res, 'Membership unfrozen successfully', enrichedFreeze);
     } catch (err) {
-      return error(res, cleanPrismaError(err), null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'unfreeze',
+          entity: 'membership_freeze',
+          entity_id: req.params.id,
+          flag_name: 'unfreeze membership failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { freeze_id: req.params.id, action: 'unfreeze' },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Error unfreezing membership: ${cleanPrismaError(err)}`,
+        },
+        statusCode: 500
+      });
     }
   },
 };

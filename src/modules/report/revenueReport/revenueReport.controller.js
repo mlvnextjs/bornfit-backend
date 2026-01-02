@@ -1,7 +1,9 @@
 import { revenueReportRepository } from './revenueReport.repository.js';
 import { Parser } from 'json2csv';
 import xlsx from 'xlsx';
-import { success, error } from '../../../utils/apiResponse.js';
+import { success, error, cleanPrismaError } from '../../../utils/apiResponse.js';
+import { getClientIp, getUserAgent } from '../../../utils/auditLogger.js';
+import { logAndRespond } from '../../../utils/logAndRespond.js';
 
 export const revenueReportController = {
   // Get revenue data for table display (combined all revenue sources)
@@ -111,17 +113,55 @@ export const revenueReportController = {
       const endIndex = startIndex + limitNum;
       const paginatedData = formattedData.slice(startIndex, endIndex);
 
-      return success(res, 'Revenue data fetched successfully', {
-        data: paginatedData,
-        pagination: {
-          total: formattedData.length,
-          page: pageNum,
-          limit: limitNum,
-          total_pages: Math.ceil(formattedData.length / limitNum)
-        }
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Revenue data fetched successfully',
+        data: {
+          data: paginatedData,
+          pagination: {
+            total: formattedData.length,
+            page: pageNum,
+            limit: limitNum,
+            total_pages: Math.ceil(formattedData.length / limitNum)
+          }
+        },
+        logParams: {
+          action: 'fetch',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'get revenue data for table display',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Revenue data fetched successfully: ${paginatedData.length} records returned`,
+        },
+        statusCode: 200
       });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'get revenue data failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch revenue data: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -129,15 +169,53 @@ export const revenueReportController = {
   async getSummary(req, res) {
     try {
       const { start_date, end_date } = req.query;
-      
+
       const summary = await revenueReportRepository.getRevenueSummary({
         start_date,
         end_date
       });
-      
-      return success(res, 'Revenue summary fetched successfully', summary);
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Revenue summary fetched successfully',
+        data: summary,
+        logParams: {
+          action: 'fetch',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'get revenue summary',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Revenue summary fetched successfully`,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'get revenue summary failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch revenue summary: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -145,15 +223,53 @@ export const revenueReportController = {
   async getDailyRevenue(req, res) {
     try {
       const { start_date, end_date } = req.query;
-      
+
       const dailyRevenue = await revenueReportRepository.getDailyRevenue({
         start_date,
         end_date
       });
-      
-      return success(res, 'Daily revenue fetched successfully', dailyRevenue);
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Daily revenue fetched successfully',
+        data: dailyRevenue,
+        logParams: {
+          action: 'fetch',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'get daily revenue',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Daily revenue fetched successfully`,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'get daily revenue failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch daily revenue: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -161,15 +277,53 @@ export const revenueReportController = {
   async getRevenueByPlan(req, res) {
     try {
       const { start_date, end_date } = req.query;
-      
+
       const revenueByPlan = await revenueReportRepository.getRevenueByMembershipPlan({
         start_date,
         end_date
       });
-      
-      return success(res, 'Revenue by membership plan fetched successfully', revenueByPlan);
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Revenue by membership plan fetched successfully',
+        data: revenueByPlan,
+        logParams: {
+          action: 'fetch',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'get revenue by membership plan',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Revenue by membership plan fetched successfully`,
+        },
+        statusCode: 200
+      });
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'get revenue by membership plan failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch revenue by membership plan: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -177,7 +331,7 @@ export const revenueReportController = {
   async exportMembershipRevenueCSV(req, res) {
     try {
       const { start_date, end_date, membership_plan_id, sales_type } = req.query;
-      
+
       const memberships = await revenueReportRepository.getMembershipRevenue({
         start_date,
         end_date,
@@ -186,7 +340,26 @@ export const revenueReportController = {
       });
 
       if (memberships.length === 0) {
-        return error(res, 'No membership revenue data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No membership revenue data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export membership revenue CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export membership revenue CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk CSV
@@ -210,15 +383,56 @@ export const revenueReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Membership revenue CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export membership revenue CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership revenue CSV exported successfully: ${memberships.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `membership-revenue-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export membership revenue CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export membership revenue CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -226,7 +440,7 @@ export const revenueReportController = {
   async exportMembershipRevenueExcel(req, res) {
     try {
       const { start_date, end_date, membership_plan_id, sales_type } = req.query;
-      
+
       const memberships = await revenueReportRepository.getMembershipRevenue({
         start_date,
         end_date,
@@ -235,7 +449,26 @@ export const revenueReportController = {
       });
 
       if (memberships.length === 0) {
-        return error(res, 'No membership revenue data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No membership revenue data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export membership revenue Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export membership revenue Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk Excel
@@ -282,14 +515,55 @@ export const revenueReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Membership revenue Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export membership revenue Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Membership revenue Excel exported successfully: ${memberships.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `membership-revenue-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export membership revenue Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export membership revenue Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -297,7 +571,7 @@ export const revenueReportController = {
   async exportFreezeFeesCSV(req, res) {
     try {
       const { start_date, end_date, status } = req.query;
-      
+
       const freezes = await revenueReportRepository.getFreezeFeesRevenue({
         start_date,
         end_date,
@@ -305,7 +579,26 @@ export const revenueReportController = {
       });
 
       if (freezes.length === 0) {
-        return error(res, 'No freeze fees data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No freeze fees data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export freeze fees CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export freeze fees CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk CSV
@@ -327,15 +620,56 @@ export const revenueReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Freeze fees CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export freeze fees CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Freeze fees CSV exported successfully: ${freezes.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `freeze-fees-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export freeze fees CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export freeze fees CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -343,7 +677,7 @@ export const revenueReportController = {
   async exportFreezeFeesExcel(req, res) {
     try {
       const { start_date, end_date, status } = req.query;
-      
+
       const freezes = await revenueReportRepository.getFreezeFeesRevenue({
         start_date,
         end_date,
@@ -351,7 +685,26 @@ export const revenueReportController = {
       });
 
       if (freezes.length === 0) {
-        return error(res, 'No freeze fees data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No freeze fees data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export freeze fees Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export freeze fees Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk Excel
@@ -394,14 +747,55 @@ export const revenueReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Freeze fees Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export freeze fees Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Freeze fees Excel exported successfully: ${freezes.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `freeze-fees-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export freeze fees Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export freeze fees Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -409,7 +803,7 @@ export const revenueReportController = {
   async exportTransferFeesCSV(req, res) {
     try {
       const { start_date, end_date, status } = req.query;
-      
+
       const transfers = await revenueReportRepository.getTransferFeesRevenue({
         start_date,
         end_date,
@@ -417,7 +811,26 @@ export const revenueReportController = {
       });
 
       if (transfers.length === 0) {
-        return error(res, 'No transfer fees data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No transfer fees data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export transfer fees CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export transfer fees CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk CSV
@@ -440,15 +853,56 @@ export const revenueReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Transfer fees CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export transfer fees CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Transfer fees CSV exported successfully: ${transfers.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `transfer-fees-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export transfer fees CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export transfer fees CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -456,7 +910,7 @@ export const revenueReportController = {
   async exportTransferFeesExcel(req, res) {
     try {
       const { start_date, end_date, status } = req.query;
-      
+
       const transfers = await revenueReportRepository.getTransferFeesRevenue({
         start_date,
         end_date,
@@ -464,7 +918,26 @@ export const revenueReportController = {
       });
 
       if (transfers.length === 0) {
-        return error(res, 'No transfer fees data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No transfer fees data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export transfer fees Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export transfer fees Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk Excel
@@ -509,14 +982,55 @@ export const revenueReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Transfer fees Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export transfer fees Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Transfer fees Excel exported successfully: ${transfers.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `transfer-fees-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export transfer fees Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export transfer fees Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -524,7 +1038,7 @@ export const revenueReportController = {
   async exportClassPurchaseCSV(req, res) {
     try {
       const { start_date, end_date, class_id } = req.query;
-      
+
       const purchases = await revenueReportRepository.getClassPurchaseRevenue({
         start_date,
         end_date,
@@ -532,7 +1046,26 @@ export const revenueReportController = {
       });
 
       if (purchases.length === 0) {
-        return error(res, 'No class purchase data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No class purchase data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export class purchase CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export class purchase CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk CSV
@@ -553,15 +1086,56 @@ export const revenueReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Class purchase CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export class purchase CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class purchase CSV exported successfully: ${purchases.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `class-purchase-revenue-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export class purchase CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export class purchase CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -569,7 +1143,7 @@ export const revenueReportController = {
   async exportClassPurchaseExcel(req, res) {
     try {
       const { start_date, end_date, class_id } = req.query;
-      
+
       const purchases = await revenueReportRepository.getClassPurchaseRevenue({
         start_date,
         end_date,
@@ -577,7 +1151,26 @@ export const revenueReportController = {
       });
 
       if (purchases.length === 0) {
-        return error(res, 'No class purchase data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No class purchase data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export class purchase Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export class purchase Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk Excel
@@ -618,14 +1211,55 @@ export const revenueReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Class purchase Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export class purchase Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Class purchase Excel exported successfully: ${purchases.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `class-purchase-revenue-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export class purchase Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export class purchase Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -633,7 +1267,7 @@ export const revenueReportController = {
   async exportPTSessionRevenueCSV(req, res) {
     try {
       const { start_date, end_date, pt_session_plan_id } = req.query;
-      
+
       const ptSessions = await revenueReportRepository.getPTSessionRevenue({
         start_date,
         end_date,
@@ -641,7 +1275,26 @@ export const revenueReportController = {
       });
 
       if (ptSessions.length === 0) {
-        return error(res, 'No PT session revenue data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT session revenue data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export PT session revenue CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export PT session revenue CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk CSV
@@ -662,15 +1315,56 @@ export const revenueReportController = {
       const parser = new Parser();
       const csv = parser.parse(csvData);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'PT session revenue CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export PT session revenue CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session revenue CSV exported successfully: ${ptSessions.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `pt-session-revenue-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export PT session revenue CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export PT session revenue CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -678,7 +1372,7 @@ export const revenueReportController = {
   async exportPTSessionRevenueExcel(req, res) {
     try {
       const { start_date, end_date, pt_session_plan_id } = req.query;
-      
+
       const ptSessions = await revenueReportRepository.getPTSessionRevenue({
         start_date,
         end_date,
@@ -686,7 +1380,26 @@ export const revenueReportController = {
       });
 
       if (ptSessions.length === 0) {
-        return error(res, 'No PT session revenue data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT session revenue data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export PT session revenue Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export PT session revenue Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Format data untuk Excel
@@ -727,14 +1440,55 @@ export const revenueReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'PT session revenue Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export PT session revenue Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session revenue Excel exported successfully: ${ptSessions.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `pt-session-revenue-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export PT session revenue Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export PT session revenue Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -742,29 +1496,89 @@ export const revenueReportController = {
   async exportDailyRevenueCSV(req, res) {
     try {
       const { start_date, end_date } = req.query;
-      
+
       const dailyRevenue = await revenueReportRepository.getDailyRevenue({
         start_date,
         end_date
       });
 
       if (dailyRevenue.length === 0) {
-        return error(res, 'No daily revenue data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No daily revenue data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export daily revenue CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export daily revenue CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Convert to CSV
       const parser = new Parser();
       const csv = parser.parse(dailyRevenue);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Daily revenue CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export daily revenue CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Daily revenue CSV exported successfully: ${dailyRevenue.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `daily-revenue-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export daily revenue CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export daily revenue CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -772,14 +1586,33 @@ export const revenueReportController = {
   async exportDailyRevenueExcel(req, res) {
     try {
       const { start_date, end_date } = req.query;
-      
+
       const dailyRevenue = await revenueReportRepository.getDailyRevenue({
         start_date,
         end_date
       });
 
       if (dailyRevenue.length === 0) {
-        return error(res, 'No daily revenue data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No daily revenue data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export daily revenue Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export daily revenue Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Create workbook dan worksheet
@@ -802,14 +1635,55 @@ export const revenueReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Daily revenue Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export daily revenue Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Daily revenue Excel exported successfully: ${dailyRevenue.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `daily-revenue-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export daily revenue Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export daily revenue Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -817,29 +1691,89 @@ export const revenueReportController = {
   async exportRevenueByPlanCSV(req, res) {
     try {
       const { start_date, end_date } = req.query;
-      
+
       const revenueByPlan = await revenueReportRepository.getRevenueByMembershipPlan({
         start_date,
         end_date
       });
 
       if (revenueByPlan.length === 0) {
-        return error(res, 'No revenue by plan data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No revenue by plan data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export revenue by plan CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export revenue by plan CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Convert to CSV
       const parser = new Parser();
       const csv = parser.parse(revenueByPlan);
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Revenue by plan CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export revenue by plan CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Revenue by plan CSV exported successfully: ${revenueByPlan.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `revenue-by-plan-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export revenue by plan CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export revenue by plan CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -847,14 +1781,33 @@ export const revenueReportController = {
   async exportRevenueByPlanExcel(req, res) {
     try {
       const { start_date, end_date } = req.query;
-      
+
       const revenueByPlan = await revenueReportRepository.getRevenueByMembershipPlan({
         start_date,
         end_date
       });
 
       if (revenueByPlan.length === 0) {
-        return error(res, 'No revenue by plan data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No revenue by plan data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export revenue by plan Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export revenue by plan Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
 
       // Create workbook dan worksheet
@@ -878,14 +1831,55 @@ export const revenueReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'Revenue by plan Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export revenue by plan Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Revenue by plan Excel exported successfully: ${revenueByPlan.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `revenue-by-plan-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      
+
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export revenue by plan Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export revenue by plan Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -894,11 +1888,53 @@ export const revenueReportController = {
       const { start_date, end_date } = req.query;
       const data = await revenueReportRepository.getAllPayments({ start_date, end_date });
       if (!data || !Array.isArray(data) || data.length === 0) {
-        return error(res, 'No payment data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No payment data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export all payments CSV - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export all payments CSV failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
       // Convert to CSV
       const parser = new Parser();
       const csv = parser.parse(data);
+
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'All payments CSV exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export all payments CSV',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `All payments CSV exported successfully: ${data.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `all-payment-${new Date().toISOString().split('T')[0]}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -906,7 +1942,26 @@ export const revenueReportController = {
       res.write('\uFEFF');
       res.end(csv);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export all payments CSV failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export all payments CSV: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   },
 
@@ -915,7 +1970,26 @@ export const revenueReportController = {
       const { start_date, end_date } = req.query;
       const data = await revenueReportRepository.getAllPayments({ start_date, end_date });
       if (!data || !Array.isArray(data) || data.length === 0) {
-        return error(res, 'No payment data found', null, 404);
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No payment data found',
+          data: null,
+          logParams: {
+            action: 'export',
+            entity: 'revenue_report',
+            entity_id: null,
+            flag_name: 'export all payments Excel - no data found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Export all payments Excel failed: No data found for the given filters',
+          },
+          statusCode: 404
+        });
       }
       // Create workbook dan worksheet
       const wb = xlsx.utils.book_new();
@@ -931,13 +2005,54 @@ export const revenueReportController = {
       // Generate buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log success
+      await logAndRespond({
+        res: null, // Don't send response yet
+        success: true,
+        message: 'All payments Excel exported successfully',
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export all payments Excel',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `All payments Excel exported successfully: ${data.length} records`,
+        },
+        statusCode: 200
+      });
+
       // Set headers untuk download
       const filename = `all-payment-${new Date().toISOString().split('T')[0]}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.end(buffer);
     } catch (err) {
-      return error(res, err.message, null, 500);
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'export',
+          entity: 'revenue_report',
+          entity_id: null,
+          flag_name: 'export all payments Excel failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to export all payments Excel: ${err.message}`,
+        },
+        statusCode: 500
+      });
     }
   }
 };

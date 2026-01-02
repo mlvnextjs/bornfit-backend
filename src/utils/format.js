@@ -24,3 +24,9 @@ export const add7HoursToISO = (isoStr) => {
     date.setHours(date.getHours() + 7);
     return date.toISOString();
 }
+
+export const formatToWIB = (date) => {
+  if (!date) return '';
+  const wibDate = new Date(date);
+  return wibDate.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+};
