@@ -283,10 +283,26 @@ export const classRepository = {
 
 		// If updating a recurring parent class
 		if (existingClass.is_recurring && data.is_recurring) {
-			// Delete old child classes
-			await prisma.class.deleteMany({
+			// Get all existing child classes with their attendance count
+			const existingChildren = await prisma.class.findMany({
 				where: { parent_class_id: Number(id) },
+				include: {
+					_count: {
+						select: { attendances: true }
+					}
+				}
 			});
+
+			// Delete only child classes that have NO attendances
+			const childrenToDelete = existingChildren
+				.filter(child => child._count.attendances === 0)
+				.map(child => child.id);
+			
+			if (childrenToDelete.length > 0) {
+				await prisma.class.deleteMany({
+					where: { id: { in: childrenToDelete } },
+				}); // console.log(`Deleted ${childrenToDelete.length} child classes without attendances`);
+			}
 
 			// Update parent
 			const updatedParent = await prisma.class.update({
@@ -299,20 +315,51 @@ export const classRepository = {
 				},
 			});
 
-			// Regenerate child classes
-			const childClasses = await generateRecurringClasses({
+			// Generate new child classes pattern
+			const newChildClasses = await generateRecurringClasses({
 				...data,
 				parent_class_id: updatedParent.id,
 				event: event,
 			});
 
-			if (childClasses.length > 0) {
-				await prisma.class.createMany({
-					data: childClasses.map(cls => ({
-						...cls,
-						parent_class_id: updatedParent.id,
-					})),
+			// Get remaining children (those with attendances)
+			const remainingChildren = await prisma.class.findMany({
+				where: { parent_class_id: Number(id) }
+			});
+
+			// Update existing children that match the new pattern
+			for (const newClass of newChildClasses) {
+				const matchingChild = remainingChildren.find(child => {
+					const childDate = new Date(child.class_date).toISOString().split('T')[0];
+					const newDate = new Date(newClass.class_date).toISOString().split('T')[0];
+					return childDate === newDate;
 				});
+
+				if (matchingChild) {
+					// Update existing child class
+					await prisma.class.update({
+						where: { id: matchingChild.id },
+						data: {
+							event_plan_id: newClass.event_plan_id,
+							instructor_id: newClass.instructor_id,
+							name: newClass.name,
+							start_time: newClass.start_time,
+							end_time: newClass.end_time,
+							class_type: newClass.class_type,
+							notes: newClass.notes,
+							updated_at: newClass.updated_at,
+							updated_by: newClass.updated_by,
+						}
+					}); // console.log(`Updated existing child class ID ${matchingChild.id}`);
+				} else {
+					// Create new child class (doesn't exist yet)
+					await prisma.class.create({
+						data: {
+							...newClass,
+							parent_class_id: updatedParent.id,
+						}
+					}); // console.log(`Created new child class for date ${newClass.class_date}`);
+				}
 			}
 
 			return updatedParent;
