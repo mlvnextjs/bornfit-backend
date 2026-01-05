@@ -106,7 +106,7 @@ export const membershipController = {
         message: cleanPrismaError(err),
         data: null,
         logParams: {
-          action: 'error',
+          action: 'fetch',
           entity: 'memberships',
           entity_id: null,
           flag_name: 'get all memberships failed',
@@ -197,7 +197,7 @@ export const membershipController = {
         message: cleanPrismaError(err),
         data: null,
         logParams: {
-          action: 'error',
+          action: 'fetch',
           entity: 'membership',
           entity_id: req.params.id,
           flag_name: 'get membership by id failed',

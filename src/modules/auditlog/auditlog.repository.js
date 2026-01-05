@@ -6,12 +6,24 @@ export const auditLogRepository = {
   },
 
   findAll: async (filters = {}) => {
-    const { page = 1, limit = 50, action, entity, user_id, startDate, endDate, user_name } = filters;
-    
+    const { page = 1, limit = 50, action, entity, user_id, startDate, endDate, user_name, exclude_action } = filters;
     const where = {};
     
-    if (action) where.action = action;
-    if (entity) where.entity = entity;
+    if (action) {
+      where.action = action;
+    } else if (exclude_action) {
+      where.action = {
+        not: exclude_action
+      };
+    }
+    
+    if (entity) {
+      where.entity = {
+        contains: entity,
+        mode: 'insensitive'
+      };
+    }
+    
     if (user_id) where.user_id = parseInt(user_id);
     if (user_name) {
       where.user_name = {

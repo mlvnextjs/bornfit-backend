@@ -183,7 +183,7 @@ export const membershipTransferController = {
           message: 'Source membership not found',
           data: null,
           logParams: {
-            action: 'create',
+            action: 'insert',
             entity: 'membership_transfer',
             entity_id: null,
             flag_name: 'create membership transfer',
@@ -205,7 +205,7 @@ export const membershipTransferController = {
           message: 'Can only transfer active membership',
           data: null,
           logParams: {
-            action: 'create',
+            action: 'insert',
             entity: 'membership_transfer',
             entity_id: null,
             flag_name: 'create membership transfer',
@@ -229,7 +229,7 @@ export const membershipTransferController = {
           message: 'Target user not found',
           data: null,
           logParams: {
-            action: 'create',
+            action: 'insert',
             entity: 'membership_transfer',
             entity_id: null,
             flag_name: 'create membership transfer',
@@ -253,7 +253,7 @@ export const membershipTransferController = {
           message: 'Source membership does not belong to the specified user',
           data: null,
           logParams: {
-            action: 'create',
+            action: 'insert',
             entity: 'membership_transfer',
             entity_id: null,
             flag_name: 'create membership transfer',
@@ -312,7 +312,7 @@ export const membershipTransferController = {
         message: cleanPrismaError(err),
         data: null,
         logParams: {
-          action: 'create',
+          action: 'insert',
           entity: 'membership_transfer',
           entity_id: null,
           flag_name: 'create membership transfer',
@@ -593,7 +593,7 @@ export const membershipTransferController = {
         message: 'Membership transfer approved successfully',
         data: enrichedTransfer,
         logParams: {
-          action: 'update',
+          action: 'approve',
           entity: 'membership_transfer',
           entity_id: updatedTransfer.id,
           flag_name: `approve membership transfer from ${fromUser.name} to ${toUser.name}`,
@@ -701,7 +701,7 @@ export const membershipTransferController = {
         message: 'Membership transfer rejected successfully',
         data: enrichedTransfer,
         logParams: {
-          action: 'update',
+          action: 'reject',
           entity: 'membership_transfer',
           entity_id: updated.id,
           flag_name: `reject membership transfer from ${transfer.from_user_name} to ${transfer.to_user_name}`,
