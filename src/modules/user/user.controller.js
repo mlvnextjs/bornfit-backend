@@ -11,16 +11,35 @@ export const userController = {
   getAll: async (req, res) => {
     try {
       const { search, membership, role, exclude_role, page = 1, limit = 10 } = req.query;
-      let users;
-      if (search && userRepository.findBySearch) {
-        users = await userRepository.findBySearch(search);
-      } else if (role) {
-        users = await userRepository.findByFilter({ role });
-      } else if (exclude_role) {
-        users = await userRepository.findByFilter({ exclude_role });
-      } else {
-        users = await userRepository.findAll();
+      
+      const where = {
+        is_deleted: false,
+      };
+      
+      if (search) {
+        where.OR = [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+          { phone: { contains: search, mode: 'insensitive' } }
+        ];
       }
+      
+      if (role) {
+        where.role = role;
+      }
+      
+      if (exclude_role) {
+        const list = Array.isArray(exclude_role)
+          ? exclude_role
+          : [exclude_role];
+        where.NOT = {
+          role: { in: list }
+        };
+      }
+      
+      // Fetch users dengan combined filters
+      const users = await userRepository.findByFilter(where);
+      
       // Ambil data membership untuk setiap user
       const now = new Date();
       let usersWithMembership = await Promise.all(users.map(async (user) => {

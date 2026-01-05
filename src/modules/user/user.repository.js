@@ -1,38 +1,46 @@
 import prisma from '../../config/database.js';
 
 export const userRepository = {
-    findBySearch: async (search) => {
-      return await prisma.user.findMany({
-        where: {
-          is_deleted: false,
-          OR: [
-            { name: { contains: search, mode: 'insensitive' } },
-            { email: { contains: search, mode: 'insensitive' } },
-            { phone: { contains: search, mode: 'insensitive' } }
-          ]
-        },
-        orderBy: { created_at: 'desc' }
-      });
-    },
+  findBySearch: async (search) => {
+    return await prisma.user.findMany({
+      where: {
+        is_deleted: false,
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+          { phone: { contains: search, mode: 'insensitive' } }
+        ]
+      },
+      orderBy: { created_at: 'desc' }
+    });
+  },
   findByFilter: async (filter = {}) => {
-    const where = {
-      is_deleted: false,
-    };
-    
-    if (filter.role) {
-      where.role = filter.role;
-    }
-
-    if (filter.exclude_role) {
-      const list = Array.isArray(filter.exclude_role)
-        ? filter.exclude_role
-        : [filter.exclude_role];
-
-      where.NOT = {
-        role: { in: list }
+    // Jika filter sudah berisi where clause langsung, gunakan itu
+    // Jika tidak, build where clause dari filter
+    let where;
+    if (filter.OR || filter.NOT || filter.is_deleted !== undefined) {
+      // Filter sudah berupa where clause yang siap pakai
+      where = filter;
+    } else {
+      // Build where clause dari filter object
+      where = {
+        is_deleted: false,
       };
-    }
+      
+      if (filter.role) {
+        where.role = filter.role;
+      }
 
+      if (filter.exclude_role) {
+        const list = Array.isArray(filter.exclude_role)
+          ? filter.exclude_role
+          : [filter.exclude_role];
+
+        where.NOT = {
+          role: { in: list }
+        };
+      }
+    }
     return await prisma.user.findMany({ where, orderBy: { created_at: 'desc' } });
   },
   findByQrCode: async (qr_code) => {
