@@ -6,17 +6,31 @@ export const auditLogRepository = {
   },
 
   findAll: async (filters = {}) => {
-    const { page = 1, limit = 50, action, entity, user_id, startDate, endDate } = filters;
+    const { page = 1, limit = 50, action, entity, user_id, startDate, endDate, user_name } = filters;
     
     const where = {};
     
     if (action) where.action = action;
     if (entity) where.entity = entity;
     if (user_id) where.user_id = parseInt(user_id);
+    if (user_name) {
+      where.user_name = {
+        contains: user_name,
+        mode: 'insensitive'
+      }
+    };
     if (startDate || endDate) {
       where.timestamp = {};
-      if (startDate) where.timestamp.gte = new Date(startDate);
-      if (endDate) where.timestamp.lte = new Date(endDate);
+      
+      if (startDate) {
+        where.timestamp.gte = new Date(startDate); // 2026-01-04T00:00:00
+      }
+
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999); // 2026-01-05T23:59:59.999
+        where.timestamp.lte = end;
+      }
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
