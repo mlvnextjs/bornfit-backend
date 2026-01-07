@@ -185,7 +185,6 @@ export const checkinPTSessionController = {
 
   checkinV2: async (req, res) => {
     const auth_user_id = req.user?.id ? String(req.user?.id) : null;
-    console.log("req.body: ", req.body);
     try {
       const { qr_code, latitude, longitude } = req.body;
       if (!qr_code) {

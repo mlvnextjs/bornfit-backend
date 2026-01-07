@@ -440,7 +440,7 @@ export const membershipTransferController = {
         });
       }
       
-      await membershipTransferRepository.delete(req.params.id);
+      await membershipTransferRepository.softDelete(req.params.id, req.user?.id || 'system');
       
       return await logAndRespond({
         res,
@@ -455,10 +455,10 @@ export const membershipTransferController = {
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id || null,
-          request_body: { id: req.params.id },
+          request_body: { id: req.params.id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
-          message: 'Membership transfer deleted successfully',
+          message: 'Membership transfer soft deleted successfully',
         },
         statusCode: 200
       });

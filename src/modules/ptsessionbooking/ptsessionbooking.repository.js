@@ -3,6 +3,7 @@ import prisma from '../../config/database.js';
 export const ptsessionBookingRepository = {
   findAll: async () => {
     return await prisma.pTSessionBooking.findMany({
+      where: { deleted_at: null },
       include: {
         user_member: true,
         pt_session_plan: true,
@@ -21,6 +22,7 @@ export const ptsessionBookingRepository = {
     return await prisma.pTSessionBooking.findMany({
       where: {
         is_deleted: false,
+        deleted_at: null,
         OR: [
           {
             user_member: {
@@ -52,6 +54,7 @@ export const ptsessionBookingRepository = {
       const skip = (page - 1) * limit;
       const where = {
         is_deleted: false,
+        deleted_at: null,
         OR: [
           {
             user_member: {
@@ -93,8 +96,8 @@ export const ptsessionBookingRepository = {
     },
 
   findById: async (id) => {
-    return await prisma.pTSessionBooking.findUnique({
-      where: { id: Number(id) },
+    return await prisma.pTSessionBooking.findFirst({
+      where: { id: Number(id), deleted_at: null },
       include: {
         user_member: true,
         pt_session_plan: true,
@@ -125,6 +128,16 @@ export const ptsessionBookingRepository = {
     });
   },
 
+  softDelete: async (id, deletedBy) => {
+    return await prisma.pTSessionBooking.update({
+      where: { id: Number(id) },
+      data: {
+        deleted_at: new Date(),
+        deleted_by: deletedBy.toString(),
+      },
+    });
+  },
+
   findByPTSessionIDStatus: async (pt_session_id, status) => {
     return await prisma.pTSessionBooking.count({
       where: {
@@ -141,6 +154,9 @@ export const ptsessionBookingRepository = {
     const bookings = await prisma.pTSessionBooking.findMany({
       skip,
       take: limit,
+      where: {
+        deleted_at: null,
+      },
       include: {
         user_member: true,
         pt_session_plan: true,

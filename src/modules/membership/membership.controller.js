@@ -810,7 +810,8 @@ export const membershipController = {
         });
       }
       
-      await membershipRepository.delete(id);
+      await membershipRepository.softDelete(id, req.user?.id || 'system');
+      
       return await logAndRespond({
         res,
         success: true,
@@ -820,14 +821,15 @@ export const membershipController = {
           action: 'delete',
           entity: 'membership',
           entity_id: id,
-          flag_name: `delete data membership: ${existing.name}`,
+          flag_name: `delete data membership: ${existing.membershipPlan?.name || 'Unknown'}`,
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id || null,
-          request_body: { id, is_deleted: true },
+          request_body: { id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
-          message: 'Membership deleted successfully',
+          message: `Membership soft deleted successfully`,
+          response_data: { id: req.params.id, deleted_at: new Date() }
         },
         statusCode: 200
       });

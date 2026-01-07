@@ -2,13 +2,14 @@ import prisma from '../../config/database.js';
 
 export const ptSessionPlanRepository = {
   findAll: async () => {
-    return await prisma.pTSessionPlan.findMany({ where: { is_deleted: false }, orderBy: { created_at: 'desc' } });
+    return await prisma.pTSessionPlan.findMany({ where: { is_deleted: false, deleted_at: null }, orderBy: { created_at: 'desc' } });
   },
 
   findBySearch: async (search) => {
     return await prisma.pTSessionPlan.findMany({
       where: {
         is_deleted: false,
+        deleted_at: null,
         OR: [
           { name: { contains: search, mode: 'insensitive' } },
           { duration: { equals: Number(search) } },
@@ -39,6 +40,7 @@ export const ptSessionPlanRepository = {
     // 4. Masukkan ke dalam where clause
     const where = {
         is_deleted: false,
+        deleted_at: null,
         OR: orConditions
     };
     const plans = await prisma.pTSessionPlan.findMany({
@@ -59,7 +61,7 @@ export const ptSessionPlanRepository = {
   },
   
   findById: async (id) => {
-    return await prisma.pTSessionPlan.findUnique({ where: { id: Number(id) } });
+    return await prisma.pTSessionPlan.findFirst({ where: { id: Number(id), deleted_at: null } });
   },
 
   create: async (data) => {
@@ -72,6 +74,16 @@ export const ptSessionPlanRepository = {
 
   delete: async (id) => {
     return await prisma.pTSessionPlan.delete({ where: { id: Number(id) } });
+  },
+
+  softDelete: async (id, deletedBy) => {
+    return await prisma.pTSessionPlan.update({
+      where: { id: Number(id) },
+      data: {
+        deleted_at: new Date(),
+        deleted_by: deletedBy.toString(),
+      },
+    });
   },
 
   findAllPaginated: async ({ page = 1, limit = 10 }) => {

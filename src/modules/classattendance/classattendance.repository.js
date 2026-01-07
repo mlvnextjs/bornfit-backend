@@ -3,6 +3,9 @@ import prisma from '../../config/database.js';
 export const classAttendanceRepository = {
 	findAll: async () => {
 		return await prisma.classAttendance.findMany({
+			where: {
+				deleted_at: null,
+			},
 			include: {
 				class: {
 					include: {
@@ -19,6 +22,7 @@ export const classAttendanceRepository = {
 	findBySearch: async (search) => {
 		return await prisma.classAttendance.findMany({
 			where: {
+				deleted_at: null,
 				OR: [
 					{ status: { contains: search, mode: 'insensitive' } }
 				]
@@ -38,7 +42,7 @@ export const classAttendanceRepository = {
 
 	findById: async (id) => {
 		return await prisma.classAttendance.findUnique({
-			where: { id: Number(id) },
+			where: { id: Number(id), deleted_at: null },
 			include: {
 				class: {
 					include: {
@@ -68,6 +72,9 @@ export const classAttendanceRepository = {
 		const attendances = await prisma.classAttendance.findMany({
 			skip,
 			take: limit,
+			where: {
+				deleted_at: null,
+			},
 			include: {
 				class: {
 					include: {
@@ -93,6 +100,7 @@ export const classAttendanceRepository = {
 	findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
       const skip = (page - 1) * limit;
       const where = {
+		deleted_at: null,
         OR: [
           { status: { contains: search, mode: 'insensitive' } },
           { member: { name: { contains: search, mode: 'insensitive' } } },
@@ -126,4 +134,14 @@ export const classAttendanceRepository = {
         hasPrev: page > 1
       };
     },
+
+	softDelete: async (id, deletedBy) => {
+		return await prisma.classAttendance.update({
+		where: { id: Number(id) },
+		data: {
+			deleted_at: new Date(),
+			deleted_by: deletedBy.toString()
+		}
+		});
+	},
 };

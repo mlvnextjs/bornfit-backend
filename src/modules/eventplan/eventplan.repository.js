@@ -3,7 +3,7 @@ import prisma from '../../config/database.js';
 export const eventPlanRepository = {
 	findAll: async () => {
 		return await prisma.eventPlan.findMany({
-			where: { is_active: true },
+			where: { is_active: true, deleted_at: null },
 			include: { classes: true },
 			orderBy: { created_at: 'desc' }
 		});
@@ -12,6 +12,7 @@ export const eventPlanRepository = {
 	findBySearch: async (search) => {
 		return await prisma.eventPlan.findMany({
 			where: {
+				deleted_at: null,
 				OR: [
 					{ name: { contains: search, mode: 'insensitive' } },
 					{ access_type: { contains: search, mode: 'insensitive' } }
@@ -25,7 +26,7 @@ export const eventPlanRepository = {
 
 	findById: async (id) => {
 		return await prisma.eventPlan.findUnique({
-			where: { id: Number(id) },
+			where: { id: Number(id), deleted_at: null },
 			include: { classes: true }
 		});
 	},
@@ -44,7 +45,7 @@ export const eventPlanRepository = {
 
 	findAllPaginated: async ({ page = 1, limit = 10, search, is_active }) => {
 		const skip = (page - 1) * limit;
-		let where = {};
+		let where = {deleted_at: null};
 		if (typeof is_active !== 'undefined') {
 			where.is_active = is_active === true || is_active === 'true';
 		}
@@ -70,5 +71,15 @@ export const eventPlanRepository = {
 			hasNext: skip + plans.length < total,
 			hasPrev: page > 1
 		};
-	}
+	},
+
+	softDelete: async (id, deletedBy) => {
+		return await prisma.eventPlan.update({
+		where: { id: Number(id) },
+		data: {
+			deleted_at: new Date(),
+			deleted_by: deletedBy.toString()
+		}
+		});
+	},
 };

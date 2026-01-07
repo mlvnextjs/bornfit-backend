@@ -345,7 +345,8 @@ export const eventPlanController = {
 				});
 			}
 			
-			await eventPlanRepository.delete(req.params.id);
+			await eventPlanRepository.softDelete(req.params.id, req.user?.id || 'system');
+			
 			return await logAndRespond({
 				res,
 				success: true,
@@ -359,10 +360,11 @@ export const eventPlanController = {
 					user_name: req.user?.name || 'system',
 					user_email: req.user?.email || null,
 					user_id: req.user?.id || null,
-					request_body: { id: req.params.id },
+					request_body: { id: req.params.id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
 					ip_address: getClientIp(req),
 					user_agent: getUserAgent(req),
-					message: `Event plan ${existing.name} deleted successfully`,
+					message: `Event plan ${existing.name} soft deleted successfully`,
+					response_data: { id: req.params.id, deleted_at: new Date() }
 				},
 				statusCode: 200
 			});

@@ -6,6 +6,7 @@ export const personalTrainerSessionRepository = {
       const where = {
         user_member_id: Number(user_member_id),
         is_deleted: false,
+        deleted_at: null,
         OR: [
           { name: { contains: search, mode: 'insensitive' } },
           { user_pt: { name: { contains: search, mode: 'insensitive' } } },
@@ -40,7 +41,7 @@ export const personalTrainerSessionRepository = {
         user_member: true,
         user_pt: true,
       },
-      where: { is_deleted: false },
+      where: { is_deleted: false, deleted_at: null },
       orderBy: { created_at: 'desc' }
     });
   },
@@ -49,6 +50,7 @@ export const personalTrainerSessionRepository = {
     return await prisma.personalTrainerSession.findMany({
       where: {
         is_deleted: false,
+        deleted_at: null,
         OR: [
           { name: { contains: search, mode: 'insensitive' } },
           { user_member: { name: { contains: search, mode: 'insensitive' } } },
@@ -68,6 +70,7 @@ export const personalTrainerSessionRepository = {
     const skip = (page - 1) * limit;
     const where = {
       is_deleted: false,
+      deleted_at: null,
       OR: [
         { name: { contains: search, mode: 'insensitive' } },
         { user_member: { name: { contains: search, mode: 'insensitive' } } },
@@ -97,8 +100,8 @@ export const personalTrainerSessionRepository = {
   },
 
   findById: async (id) => {
-    return await prisma.personalTrainerSession.findUnique({
-      where: { id: Number(id) },
+    return await prisma.personalTrainerSession.findFirst({
+      where: { id: Number(id), deleted_at: null },
       include: {
         pt_session_plan: true,
         user_member: true,
@@ -117,6 +120,16 @@ export const personalTrainerSessionRepository = {
 
   delete: async (id) => {
     return await prisma.personalTrainerSession.delete({ where: { id: Number(id) } });
+  },
+
+  softDelete: async (id, deletedBy) => {
+    return await prisma.personalTrainerSession.update({
+      where: { id: Number(id) },
+      data: {
+        deleted_at: new Date(),
+        deleted_by: deletedBy.toString(),
+      },
+    });
   },
 
   findConflict: async (user_pt_id, start, end) => {
@@ -142,6 +155,9 @@ export const personalTrainerSessionRepository = {
     const sessions = await prisma.personalTrainerSession.findMany({
       skip,
       take: limit,
+      where: {
+        deleted_at: null,
+      },
       include: {
         pt_session_plan: true,
         user_member: true,
@@ -162,7 +178,7 @@ export const personalTrainerSessionRepository = {
 
   findByMemberId: async (user_member_id, { page = 1, limit = 10 } = {}) => {
     const skip = (page - 1) * limit;
-    const where = { user_member_id: Number(user_member_id), is_deleted: false };
+    const where = { user_member_id: Number(user_member_id), is_deleted: false, deleted_at: null };
     const sessions = await prisma.personalTrainerSession.findMany({
       where,
       skip,

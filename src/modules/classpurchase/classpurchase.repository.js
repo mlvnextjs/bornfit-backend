@@ -4,6 +4,7 @@ export const classPurchaseRepository = {
     findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
       const skip = (page - 1) * limit;
       const where = {
+        deleted_at: null,
         OR: [
           { created_by: { contains: search, mode: 'insensitive' } },
           { user: { name: { contains: search, mode: 'insensitive' } } },
@@ -32,6 +33,9 @@ export const classPurchaseRepository = {
     },
   findAll: async () => {
     return await prisma.classPurchase.findMany({
+      where: {
+        deleted_at: null,
+      },
       include: {
         user: true,
         class: true
@@ -42,7 +46,7 @@ export const classPurchaseRepository = {
 
   findById: async (id) => {
     return await prisma.classPurchase.findUnique({
-      where: { id: Number(id) },
+      where: { id: Number(id), deleted_at: null },
       include: {
         user: true,
         class: true
@@ -55,6 +59,9 @@ export const classPurchaseRepository = {
     const purchases = await prisma.classPurchase.findMany({
       skip,
       take: limit,
+      where: {
+        deleted_at: null,
+      },
       include: {
         user: true,
         class: true
@@ -82,5 +89,15 @@ export const classPurchaseRepository = {
 
   delete: async (id) => {
     return await prisma.classPurchase.delete({ where: { id: Number(id) } });
-  }
+  },
+
+  softDelete: async (id, deletedBy) => {
+		return await prisma.classPurchase.update({
+		where: { id: Number(id) },
+		data: {
+			deleted_at: new Date(),
+			deleted_by: deletedBy.toString()
+		}
+		});
+	},
 };

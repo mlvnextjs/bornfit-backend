@@ -7,6 +7,7 @@ import { transactionRepository } from '../transaction/transaction.repository.js'
 import { generateInvoicePDF } from '../../utils/invoiceGenerator.js';
 import { emailService } from '../../utils/emailService.js';
 import { logAndRespond } from '../../utils/logAndRespond.js';
+import { updatePTSessionStatusCron } from '../../cron/updatePTSessionStatus.js';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -577,7 +578,7 @@ export const personalTrainerSessionController = {
         return res.status(404).json({ message: 'PT session not found' });
       }
       
-      await personalTrainerSessionRepository.delete(req.params.id);
+      await personalTrainerSessionRepository.softDelete(req.params.id, req.user?.id || 'system');
 
       return await logAndRespond({
         res,
@@ -592,10 +593,10 @@ export const personalTrainerSessionController = {
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id ? String(req.user?.id) : null,
-          request_body: { id: req.params.id },
+          request_body: { id: req.params.id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
-          message: `PT session deleted successfully: ${existing.name}`,
+          message: `PT session soft deleted successfully: ${existing.name}`,
         },
         statusCode: 200
       });
@@ -814,6 +815,56 @@ export const personalTrainerSessionController = {
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
           message: `Failed to renew PT session: ${err.message}`,
+        },
+        statusCode: 500
+      });
+    }
+  },
+
+  updateStatusCron: async (req, res) => {
+    try {
+      const result = await updatePTSessionStatusCron();
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'PT session status updated',
+        data: result,
+        logParams: {
+          action: 'update',
+          entity: 'personal_trainer_session',
+          entity_id: null,
+          flag_name: 'update status PT session (cron)',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body || null,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: 'PT session status updated successfully',
+          response_data: result,
+        },
+        statusCode: 200
+      });
+    } catch (err) {
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'update',
+          entity: 'personal_trainer_session',
+          entity_id: null,
+          flag_name: 'update status PT session failed (cron)',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body || null,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to update PT session status: ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
         },
         statusCode: 500
       });

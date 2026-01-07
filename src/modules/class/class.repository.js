@@ -111,78 +111,82 @@ const generateRecurringClasses = async (parentData) => {
 };
 
 export const classRepository = {
-		findBySearchPaginated: async (search, { page = 1, limit = 10, scheduleType = 'all', startDate, endDate, today }) => {
-			const skip = (page - 1) * limit;
-			
-			// Build where clause with search + scheduleType filter
-			const where = {
-				OR: [
-					{ name: { contains: search, mode: 'insensitive' } },
-					{ notes: { contains: search, mode: 'insensitive' } },
-					{ class_type: { contains: search, mode: 'insensitive' } },
-					{ instructor: { name: { contains: search, mode: 'insensitive' } } }
-				]
-			};
-			
-			// Add scheduleType filter
-			if (scheduleType === 'recurring_patterns') {
-				where.is_recurring = true;
-			} else if (scheduleType === 'instances') {
-				where.parent_class_id = { not: null };
-			} else if (scheduleType === 'single') {
-				where.is_recurring = false;
-				where.parent_class_id = null;
-			}
-			
-			// Add date filter
-			if (today) {
-				const todayStart = new Date();
-				todayStart.setHours(0, 0, 0, 0);
-				const todayEnd = new Date();
-				todayEnd.setHours(23, 59, 59, 999);
+	findBySearchPaginated: async (search, { page = 1, limit = 10, scheduleType = 'all', startDate, endDate, today }) => {
+		const skip = (page - 1) * limit;
+		
+		// Build where clause with search + scheduleType filter
+		const where = {
+			deleted_at: null,
+			OR: [
+				{ name: { contains: search, mode: 'insensitive' } },
+				{ notes: { contains: search, mode: 'insensitive' } },
+				{ class_type: { contains: search, mode: 'insensitive' } },
+				{ instructor: { name: { contains: search, mode: 'insensitive' } } }
+			]
+		};
+		
+		// Add scheduleType filter
+		if (scheduleType === 'recurring_patterns') {
+			where.is_recurring = true;
+		} else if (scheduleType === 'instances') {
+			where.parent_class_id = { not: null };
+		} else if (scheduleType === 'single') {
+			where.is_recurring = false;
+			where.parent_class_id = null;
+		}
+		
+		// Add date filter
+		if (today) {
+			const todayStart = new Date();
+			todayStart.setHours(0, 0, 0, 0);
+			const todayEnd = new Date();
+			todayEnd.setHours(23, 59, 59, 999);
 
-				const startWithOffset = new Date(todayStart.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
-				const endWithOffset = new Date(todayEnd.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
-				where.start_time = {
-					gte: startWithOffset,
-					lte: endWithOffset
-				};
-			} else if (startDate && endDate) {
-				const start = new Date(startDate);
-				start.setHours(0, 0, 0, 0);
-				const end = new Date(endDate);
-				end.setHours(23, 59, 59, 999);
-				const startWithOffset = new Date(start.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
-				const endWithOffset = new Date(end.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
-				where.start_time = {
-					gte: startWithOffset,
-					lte: endWithOffset
-				};
-			}
-			
-			const classes = await prisma.class.findMany({
-				where,
-				skip,
-				take: limit,
-				include: {
-					event_plan: true,
-					instructor: true,
-					attendances: true
-				},
-				orderBy: { created_at: 'desc' }
-			});
-			const total = await prisma.class.count({ where });
-			return {
-				classes,
-				total,
-				page,
-				limit,
-				hasNext: skip + classes.length < total,
-				hasPrev: page > 1
+			const startWithOffset = new Date(todayStart.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+			const endWithOffset = new Date(todayEnd.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+			where.start_time = {
+				gte: startWithOffset,
+				lte: endWithOffset
 			};
-		},
+		} else if (startDate && endDate) {
+			const start = new Date(startDate);
+			start.setHours(0, 0, 0, 0);
+			const end = new Date(endDate);
+			end.setHours(23, 59, 59, 999);
+			const startWithOffset = new Date(start.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+			const endWithOffset = new Date(end.getTime() + 7 * 60 * 60 * 1000); // Tambah 7 jam
+			where.start_time = {
+				gte: startWithOffset,
+				lte: endWithOffset
+			};
+		}
+		
+		const classes = await prisma.class.findMany({
+			where,
+			skip,
+			take: limit,
+			include: {
+				event_plan: true,
+				instructor: true,
+				attendances: true
+			},
+			orderBy: { created_at: 'desc' }
+		});
+		const total = await prisma.class.count({ where });
+		return {
+			classes,
+			total,
+			page,
+			limit,
+			hasNext: skip + classes.length < total,
+			hasPrev: page > 1
+		};
+	},
 	findAll: async () => {
 		return await prisma.class.findMany({
+			where: {
+				deleted_at: null
+			},
 			include: {
 				event_plan: true,
 				instructor: true,
@@ -195,6 +199,7 @@ export const classRepository = {
 	findBySearch: async (search) => {
 		return await prisma.class.findMany({
 			where: {
+				deleted_at: null,
 				OR: [
 					{ notes: { contains: search, mode: 'insensitive' } },
 					{ class_type: { contains: search, mode: 'insensitive' } }
@@ -211,7 +216,7 @@ export const classRepository = {
 
 	findById: async (id) => {
 		const classData = await prisma.class.findUnique({
-			where: { id: Number(id) },
+			where: { id: Number(id), deleted_at: null },
 			include: {
 				event_plan: true,
 				instructor: true,
@@ -397,7 +402,7 @@ export const classRepository = {
 		const skip = (page - 1) * limit;
 		
 		// Build where clause based on scheduleType filter
-		let where = {};
+		let where = { deleted_at: null };
 		if (scheduleType === 'recurring_patterns') {
 			where.is_recurring = true;
 		} else if (scheduleType === 'instances') {
@@ -465,6 +470,7 @@ export const classRepository = {
 			},
 			// Exclude recurring parent classes (only show actual class instances)
 			is_recurring: false,
+			deleted_at: null,
 		};
 		
 		if (filters.instructor_id) {
@@ -530,7 +536,7 @@ export const classRepository = {
 	 */
 	findByIdWithDetails: async (id) => {
 		const cls = await prisma.class.findUnique({
-			where: { id: Number(id) },
+			where: { id: Number(id), deleted_at: null },
 			include: {
 				event_plan: true,
 				instructor: {
@@ -582,6 +588,7 @@ export const classRepository = {
 		
 		// Build where clause with search + scheduleType filter
 		const where = {
+			deleted_at: null,
 			OR: [
 				{ name: { contains: search, mode: 'insensitive' } },
 				{ notes: { contains: search, mode: 'insensitive' } },
@@ -628,6 +635,7 @@ export const classRepository = {
 		
 		const classes = await prisma.class.findMany({
 			where: {
+				deleted_at: null,
 				NOT: {
 				is_recurring: true,
 				parent_class_id: null
@@ -657,7 +665,7 @@ export const classRepository = {
 		const skip = (page - 1) * limit;
 		
 		// Build where clause based on scheduleType filter
-		let where = {};
+		let where = { deleted_at: null };
 		if (scheduleType === 'recurring_patterns') {
 			where.is_recurring = true;
 		} else if (scheduleType === 'instances') {
@@ -691,6 +699,7 @@ export const classRepository = {
 		
 		const classes = await prisma.class.findMany({
 			where: {
+				deleted_at: null,
 				NOT: {
 				is_recurring: true,
 				parent_class_id: null
@@ -714,5 +723,15 @@ export const classRepository = {
 			hasNext: skip + classes.length < total,
 			hasPrev: page > 1
 		};
+	},
+
+	softDelete: async (id, deletedBy) => {
+		return await prisma.class.update({
+		where: { id: Number(id) },
+		data: {
+			deleted_at: new Date(),
+			deleted_by: deletedBy.toString()
+		}
+		});
 	},
 };

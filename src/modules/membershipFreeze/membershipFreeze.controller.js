@@ -465,7 +465,7 @@ export const membershipFreezeController = {
         });
       }
       
-      await membershipFreezeRepository.delete(req.params.id);
+      await membershipFreezeRepository.softDelete(req.params.id, req.user?.id || 'system');
       
       return await logAndRespond({
         res,
@@ -480,11 +480,11 @@ export const membershipFreezeController = {
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id ? String(req.user?.id) : null,
-          request_body: { id: req.params.id },
+          request_body: { id: req.params.id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
-          message: `Membership freeze ${existing.name} deleted successfully`,
-          response_data: { id: req.params.id, is_deleted: true }
+          message: `Membership freeze soft deleted successfully`,
+          response_data: { id: req.params.id, deleted_at: new Date() }
         },
         statusCode: 200
       });

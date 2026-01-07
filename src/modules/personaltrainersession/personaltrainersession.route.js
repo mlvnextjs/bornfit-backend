@@ -14,7 +14,7 @@ router.delete('/:id', authenticateJWT, authorizeAdmin, personalTrainerSessionCon
 
 // Endpoint booking PT session (hanya member)
 router.post('/book', authenticateJWT, personalTrainerSessionController.book);
-
+router.post('/update-status-cron', authenticateJWT, personalTrainerSessionController.updateStatusCron);
 // router.post('/renew', authenticateJWT, authorizeAdmin, personalTrainerSessionController.renewPTSession); // tidak terpakai
 
 export default router;

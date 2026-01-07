@@ -1054,9 +1054,9 @@ export const classAttendanceController = {
 				});
 			}
 
-			await classAttendanceRepository.delete(req.params.id);
-
+			await classAttendanceRepository.softDelete(req.params.id, req.user?.id || 'system');
 			const member = await prisma.user.findUnique({ where: { id: existing.member_id } });
+			
 			return await logAndRespond({
 				res,
 				success: true,
@@ -1070,10 +1070,11 @@ export const classAttendanceController = {
 					user_name: req.user?.name || 'system',
 					user_email: req.user?.email || null,
 					user_id: req.user?.id ? String(req.user?.id) : null,
-					request_body: req.params,
+					request_body: { id: req.params.id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
 					ip_address: getClientIp(req),
 					user_agent: getUserAgent(req),
-					message: `Deleted class attendance for user: ${member?.name || existing.member_id} successfully`,
+					message: `Class attendance soft deleted successfully`,
+					response_data: { id: req.params.id, deleted_at: new Date() }
 				},
 				statusCode: 200
 			});

@@ -290,8 +290,7 @@ export const membershipPlanController = {
         });
       }
       
-      // Soft delete: set is_deleted = true
-      await membershipPlanRepository.update(req.params.id, { is_deleted: true });
+      await membershipPlanRepository.softDelete(req.params.id, req.user?.id || 'system');
       
       return await logAndRespond({
         res,
@@ -306,11 +305,11 @@ export const membershipPlanController = {
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id || null,
-          request_body: { id: req.params.id, is_deleted: true },
+          request_body: { id: req.params.id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
-          message: `Membership plan ${existing.name} deleted successfully`,
-          response_data: { id: req.params.id, is_deleted: true }
+          message: `Membership plan ${existing.name} soft deleted successfully`,
+          response_data: { id: req.params.id, deleted_at: new Date() }
         },
         statusCode: 200
       });

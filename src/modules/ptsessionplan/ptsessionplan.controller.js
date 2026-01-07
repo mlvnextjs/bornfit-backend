@@ -345,7 +345,7 @@ export const ptSessionPlanController = {
         });
       }
       
-      await ptSessionPlanRepository.delete(req.params.id);
+      await ptSessionPlanRepository.softDelete(req.params.id, req.user?.id || 'system');
       
       return await logAndRespond({
         res,
@@ -360,10 +360,10 @@ export const ptSessionPlanController = {
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id ? String(req.user?.id) : null,
-          request_body: { id: req.params.id },
+          request_body: { id: req.params.id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
-          message: `PT session plan deleted successfully: ${existing.name}`,
+          message: `PT session plan soft deleted successfully: ${existing.name}`,
         },
         statusCode: 200
       });

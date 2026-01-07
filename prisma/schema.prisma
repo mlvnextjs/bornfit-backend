@@ -23,6 +23,8 @@ model User {
   latitude                Float? @default(0)
   longitude               Float? @default(0)
   is_deleted              Boolean   @default(false)
+  deleted_at              DateTime?
+  deleted_by              String?
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
@@ -71,6 +73,8 @@ model MembershipPlan {
   always_available        Boolean
   level                   Int      // membership level (1 free, 2 low to n high)
   is_deleted              Boolean   @default(false)
+  deleted_at              DateTime?
+  deleted_by              String?
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
@@ -87,6 +91,8 @@ model MembershipPlanSchedule {
   day_of_week         String   // enum: mon, tue, wed, thu, fri, sat, sun
   start_time          String   // format: HH:mm
   end_time            String   // format: HH:mm
+  deleted_at          DateTime?
+  deleted_by          String?
   created_at          DateTime @default(now())
   created_by          String?
   updated_at          DateTime @default(now())
@@ -117,6 +123,8 @@ model Membership {
   is_active               Boolean  @default(true)
   is_transferred          Boolean  @default(false)
   previous_membership_id Int?
+  deleted_at              DateTime?
+  deleted_by              String?
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
@@ -192,6 +200,8 @@ model PTSessionPlan {
   created_by          String?
   updated_by          String?
   is_deleted          Boolean   @default(false)
+  deleted_at          DateTime?
+  deleted_by          String?
   sessions            PersonalTrainerSession[]
   ptSessionBookings   PTSessionBooking[]
   @@map("pt_session_plan")
@@ -214,6 +224,8 @@ model PersonalTrainerSession {
   created_by        String?
   updated_by        String?
   is_deleted        Boolean   @default(false)
+  deleted_at        DateTime?
+  deleted_by        String?
   name              String?
   remaining_session Int?
   qr_code           String? // delete
@@ -238,6 +250,8 @@ model PTSessionBooking {
   created_by                 String?
   updated_by                 String?
   is_deleted                 Boolean   @default(false)
+  deleted_at                 DateTime?
+  deleted_by                 String?
 
   user_member                User     @relation("UserMember", fields: [user_member_id], references: [id])
   pt_session_plan            PTSessionPlan @relation(fields: [pt_session_plan_id], references: [id])
@@ -257,6 +271,8 @@ model EventPlan {
   unlimited_daily_session Boolean  @default(false)
   daily_limit             Int      @default(0)
   is_active               Boolean  @default(true)
+  deleted_at              DateTime?
+  deleted_by              String?
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
@@ -283,6 +299,8 @@ model Class {
   valid_from              DateTime? // recurring start date
   valid_until             DateTime? // recurring end date
   parent_class_id         Int?     // jika ini generated dari recurring
+  deleted_at              DateTime?
+  deleted_by              String?
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
@@ -300,6 +318,8 @@ model ClassPurchase {
   class_id      Int
   purchase_date DateTime @default(now())
   price         Float
+  deleted_at    DateTime?
+  deleted_by    String?
   created_at    DateTime @default(now())
   created_by    String?
   updated_at    DateTime @default(now())
@@ -318,6 +338,8 @@ model ClassAttendance {
   member_id               Int
   checked_in_at           DateTime?
   status                  String   // booked, checked_in, cancelled
+  deleted_at              DateTime?
+  deleted_by              String?
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
@@ -341,6 +363,8 @@ model StaffSchedule {
   status                  String   @default("scheduled") // scheduled, completed, cancelled
   is_recurring            Boolean  @default(false)
   recurrence_pattern      String?  // daily, weekly, monthly (untuk future enhancement)
+  deleted_at              DateTime?
+  deleted_by              String?
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
@@ -358,6 +382,8 @@ model MembershipFreeze {
   fee                     Float    @default(0)
   reason                  String?
   status                  String   // active, completed, cancelled
+  deleted_at              DateTime?
+  deleted_by              String?
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
@@ -379,6 +405,8 @@ model MembershipTransfer {
   status                  String   // pending, completed, cancelled
   approved_by             String?
   approved_at             DateTime?
+  deleted_at              DateTime?
+  deleted_by              String?
   created_at              DateTime @default(now())
   created_by              String?
   updated_at              DateTime @default(now())
@@ -437,6 +465,8 @@ model Transaction {
   processed_by_email  String?  // Email of admin who created this transaction
   
   notes               String?
+  deleted_at          DateTime?
+  deleted_by          String?
   created_at          DateTime @default(now())
   created_by          String?
   updated_at          DateTime @default(now())

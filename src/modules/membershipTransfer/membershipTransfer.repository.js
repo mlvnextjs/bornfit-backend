@@ -13,12 +13,19 @@ export const membershipTransferRepository = {
       }, 
       ...rest 
     } = params;
-    return await prisma.membershipTransfer.findMany({ where, orderBy, include, ...rest });
+    const whereWithSoftDelete = {
+      ...where,
+      deleted_at: null
+    };
+    return await prisma.membershipTransfer.findMany({ where: whereWithSoftDelete, orderBy, include, ...rest });
   },
   
   findById: async (id) => {
-    return await prisma.membershipTransfer.findUnique({ 
-      where: { id: Number(id) }, 
+    return await prisma.membershipTransfer.findFirst({ 
+      where: { 
+        id: Number(id),
+        deleted_at: null
+      }, 
       include: { 
         fromMembership: { 
           include: { 
@@ -52,6 +59,16 @@ export const membershipTransferRepository = {
   delete: async (id) => {
     return await prisma.membershipTransfer.delete({ 
       where: { id: Number(id) } 
+    });
+  },
+  
+  softDelete: async (id, deletedBy) => {
+    return await prisma.membershipTransfer.update({
+      where: { id: Number(id) },
+      data: {
+        deleted_at: new Date(),
+        deleted_by: deletedBy.toString()
+      }
     });
   },
 };

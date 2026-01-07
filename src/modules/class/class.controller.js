@@ -499,7 +499,7 @@ export const classController = {
 				});
 			}
 			
-			await classRepository.delete(req.params.id);
+			await classRepository.softDelete(req.params.id, req.user?.id || 'system');
 			
 			return await logAndRespond({
 				res,
@@ -514,10 +514,11 @@ export const classController = {
 					user_name: req.user?.name || 'system',
 					user_email: req.user?.email || null,
 					user_id: req.user?.id ? String(req.user?.id) : null,
-					request_body: req.params,
+					request_body: { id: req.params.id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
 					ip_address: getClientIp(req),
 					user_agent: getUserAgent(req),
-					message: `Successfully deleted class: ${existing.name} (ID: ${req.params.id})`,
+					message: `Class soft deleted successfully`,
+					response_data: { id: req.params.id, deleted_at: new Date() }
 				},
 				statusCode: 200
 			});

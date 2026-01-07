@@ -3,12 +3,19 @@ import prisma from '../../config/database.js';
 export const membershipFreezeRepository = {
   findAll: async (params = {}) => {
     const { where = {}, orderBy = { created_at: 'desc' }, include = { membership: { include: { user: true, membershipPlan: true } } }, ...rest } = params;
-    return await prisma.membershipFreeze.findMany({ where, orderBy, include, ...rest });
+    const whereWithSoftDelete = {
+      ...where,
+      deleted_at: null
+    };
+    return await prisma.membershipFreeze.findMany({ where: whereWithSoftDelete, orderBy, include, ...rest });
   },
   
   findById: async (id) => {
-    return await prisma.membershipFreeze.findUnique({ 
-      where: { id: Number(id) }, 
+    return await prisma.membershipFreeze.findFirst({ 
+      where: { 
+        id: Number(id),
+        deleted_at: null
+      }, 
       include: { 
         membership: { 
           include: { 
@@ -24,7 +31,8 @@ export const membershipFreezeRepository = {
     return await prisma.membershipFreeze.findMany({
       where: { 
         membership_id: Number(membershipId),
-        status: 'active'
+        status: 'active',
+        deleted_at: null
       },
       include: {
         membership: {
@@ -51,6 +59,16 @@ export const membershipFreezeRepository = {
   delete: async (id) => {
     return await prisma.membershipFreeze.delete({ 
       where: { id: Number(id) } 
+    });
+  },
+  
+  softDelete: async (id, deletedBy) => {
+    return await prisma.membershipFreeze.update({
+      where: { id: Number(id) },
+      data: {
+        deleted_at: new Date(),
+        deleted_by: deletedBy.toString()
+      }
     });
   },
 };

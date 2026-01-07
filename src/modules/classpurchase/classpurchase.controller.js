@@ -418,9 +418,9 @@ export const classPurchaseController = {
         });
       }
       
-      await classPurchaseRepository.delete(req.params.id);
-      
+      await classPurchaseRepository.softDelete(req.params.id, req.user?.id || 'system');
       const purchaseUser = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(existing.user_id));
+      
       return await logAndRespond({
         res,
         success: true,
@@ -434,10 +434,11 @@ export const classPurchaseController = {
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id || null,
-          request_body: { id: req.params.id },
+          request_body: { id: req.params.id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
-          message: `Class purchase deleted successfully`,
+          message: `Class purchase soft deleted successfully`,
+          response_data: { id: req.params.id, deleted_at: new Date() }
         },
         statusCode: 200
       });
