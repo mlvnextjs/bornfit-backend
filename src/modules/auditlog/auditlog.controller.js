@@ -4,7 +4,7 @@ import { success, error } from '../../utils/apiResponse.js';
 export const auditLogController = {
   getAll: async (req, res) => {
     try {
-      const { page, limit, action, entity, user_id, startDate, endDate, user_name, exclude_action } = req.query;
+      const { page, limit, action, entity, user_id, startDate, endDate, user_name, exclude_action, status } = req.query;
       
       const result = await auditLogRepository.findAll({
         page,
@@ -16,6 +16,7 @@ export const auditLogController = {
         startDate,
         endDate,
         exclude_action,
+        status
       });
 
       return success(res, 'Audit logs fetched successfully', {

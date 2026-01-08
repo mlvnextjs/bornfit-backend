@@ -6,7 +6,7 @@ export const auditLogRepository = {
   },
 
   findAll: async (filters = {}) => {
-    const { page = 1, limit = 50, action, entity, user_id, startDate, endDate, user_name, exclude_action } = filters;
+    const { page = 1, limit = 50, action, entity, user_id, startDate, endDate, user_name, exclude_action, status } = filters;
     const where = {};
     
     if (action) {
@@ -15,6 +15,10 @@ export const auditLogRepository = {
       where.action = {
         not: exclude_action
       };
+    }
+
+    if (status) {
+      where.status = status;
     }
     
     if (entity) {
