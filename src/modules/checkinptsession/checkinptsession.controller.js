@@ -240,7 +240,7 @@ export const checkinPTSessionController = {
 
       // Validasi Membership
       const membership = await prisma.membership.findFirst({ 
-          where: { user_id: user.id } 
+          where: { user_id: user.id, is_active: true } 
       });
 
       if (!membership) {
