@@ -47,10 +47,10 @@ export const userRepository = {
       return await prisma.user.findFirst({ where: { qr_code } });
     },
   findByEmail: async (email) => {
-    return await prisma.user.findFirst({ where: { email } });
+    return await prisma.user.findFirst({ where: { email, is_deleted: false } });
   },
   findByPhone: async (phone) => {
-    return await prisma.user.findFirst({ where: { phone } });
+    return await prisma.user.findFirst({ where: { phone, is_deleted: false } });
   },
   findAll: async () => {
     return await prisma.user.findMany({ where: {is_deleted: false}, orderBy: { created_at: 'desc' } });
