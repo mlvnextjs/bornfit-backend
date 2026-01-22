@@ -3,6 +3,7 @@ import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import prisma from '../../config/database.js';
 import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 import { logAndRespond } from '../../utils/logAndRespond.js';
+import { validateBookingTime, getEffectiveEndDate } from '../../utils/ptSessionHelper.js';
 
 export const ptsessionBookingController = {
   getAll: async (req, res) => {
@@ -220,8 +221,11 @@ export const ptsessionBookingController = {
           statusCode: 400
         });
       }
-      // Ambil PersonalTrainerSession
-      const ptSession = await prisma.personalTrainerSession.findUnique({ where: { id: personal_trainer_session_id } });
+      // Ambil PersonalTrainerSession dengan plan untuk validasi
+      const ptSession = await prisma.personalTrainerSession.findUnique({ 
+        where: { id: personal_trainer_session_id },
+        include: { pt_session_plan: true }
+      });
       if (!ptSession) {
         return await logAndRespond({
           res,
@@ -245,9 +249,7 @@ export const ptsessionBookingController = {
         });
       }
       const pt_session_plan_id = ptSession.pt_session_plan_id;
-      // Cek plan booking harus sama dengan plan di PTSession
-      // Hitung jumlah booking aktif user pada plan ini
-      const plan = await prisma.pTSessionPlan.findUnique({ where: { id: pt_session_plan_id } });
+      const plan = ptSession.pt_session_plan;
       if (!plan) {
         return await logAndRespond({
           res,
@@ -271,50 +273,26 @@ export const ptsessionBookingController = {
         });
       }
 
-      // Validasi booking hanya bisa dilakukan saat session aktif
-      const startDate = new Date(ptSession.start_date);
-      const endDate = new Date(ptSession.end_date);
-      const bookingStart = new Date(booking_time);
-      if (bookingStart < startDate) {
+      // Validasi booking time menggunakan helper (mendukung retroactive plan updates)
+      const validation = validateBookingTime(booking_time, ptSession);
+      if (!validation.valid) {
         return await logAndRespond({
           res,
           success: false,
-          message: 'Session not yet active, cannot book before start_date.',
-          data: null,
+          message: validation.message,
+          data: { effectiveEndDate: validation.effectiveEndDate },
           logParams: {
             action: 'insert',
             entity: 'pt_session_booking',
             entity_id: null,
-            flag_name: 'create PT session booking failed - session not active',
+            flag_name: `create PT session booking failed - ${validation.message}`,
             user_name: req.user?.name || 'system',
             user_email: req.user?.email || null,
             user_id: auth_user_id,
             request_body: req.body,
             ip_address: getClientIp(req),
             user_agent: getUserAgent(req),
-            message: `Failed to create PT session booking - session not active (booking: ${booking_time}, start: ${ptSession.start_date})`,
-          },
-          statusCode: 400
-        });
-      }
-      if (bookingStart > endDate) {
-        return await logAndRespond({
-          res,
-          success: false,
-          message: 'Session expired, cannot book.',
-          data: null,
-          logParams: {
-            action: 'insert',
-            entity: 'pt_session_booking',
-            entity_id: null,
-            flag_name: 'create PT session booking failed - session expired',
-            user_name: req.user?.name || 'system',
-            user_email: req.user?.email || null,
-            user_id: auth_user_id,
-            request_body: req.body,
-            ip_address: getClientIp(req),
-            user_agent: getUserAgent(req),
-            message: `Failed to create PT session booking - session expired (booking: ${booking_time}, end: ${ptSession.end_date})`,
+            message: `Failed to create PT session booking - ${validation.message} (booking: ${booking_time}, effective end: ${validation.effectiveEndDate})`,
           },
           statusCode: 400
         });
@@ -322,6 +300,7 @@ export const ptsessionBookingController = {
 
       // Validasi bentrok waktu booking
       const minutes = plan.minutes_per_session;
+      const bookingStart = new Date(booking_time);
       const bookingEnd = new Date(bookingStart.getTime() + minutes * 60 * 1000 + 1000); // +1 detik
       const overlapBooking = await prisma.pTSessionBooking.findFirst({
         where: {
@@ -558,8 +537,11 @@ export const ptsessionBookingController = {
         });
       }
       // ...existing code (validasi booking seperti sebelumnya)...
-      // Ambil PersonalTrainerSession terbaru
-      const ptSession = await prisma.personalTrainerSession.findUnique({ where: { id: personal_trainer_session_id } });
+      // Ambil PersonalTrainerSession terbaru dengan plan untuk validasi
+      const ptSession = await prisma.personalTrainerSession.findUnique({ 
+        where: { id: personal_trainer_session_id },
+        include: { pt_session_plan: true }
+      });
       if (!ptSession) {
         return await logAndRespond({
           res,
@@ -584,7 +566,7 @@ export const ptsessionBookingController = {
       }
       const pt_session_plan_id = ptSession.pt_session_plan_id;
       // Ambil plan terbaru
-      const plan = await prisma.pTSessionPlan.findUnique({ where: { id: pt_session_plan_id } });
+      const plan = ptSession.pt_session_plan;
       if (!plan) {
         return await logAndRespond({
           res,
@@ -608,50 +590,26 @@ export const ptsessionBookingController = {
         });
       }
 
-      // Validasi booking hanya bisa dilakukan saat session aktif
-      const startDate = new Date(ptSession.start_date);
-      const endDate = new Date(ptSession.end_date);
-      const bookingStart = new Date(booking_time);
-      if (bookingStart < startDate) {
+      // Validasi booking time menggunakan helper (mendukung retroactive plan updates)
+      const validation = validateBookingTime(booking_time, ptSession);
+      if (!validation.valid) {
         return await logAndRespond({
           res,
           success: false,
-          message: 'Session not yet active, cannot book before start_date.',
-          data: null,
+          message: validation.message,
+          data: { effectiveEndDate: validation.effectiveEndDate },
           logParams: {
             action: 'update',
             entity: 'pt_session_booking',
             entity_id: req.params.id,
-            flag_name: 'update PT session booking failed - session not active',
+            flag_name: `update PT session booking failed - ${validation.message}`,
             user_name: req.user?.name || 'system',
             user_email: req.user?.email || null,
             user_id: auth_user_id,
             request_body: req.body,
             ip_address: getClientIp(req),
             user_agent: getUserAgent(req),
-            message: `Failed to update PT session booking - session not active (booking: ${booking_time}, start: ${ptSession.start_date})`,
-          },
-          statusCode: 400
-        });
-      }
-      if (bookingStart > endDate) {
-        return await logAndRespond({
-          res,
-          success: false,
-          message: 'Session expired, cannot book.',
-          data: null,
-          logParams: {
-            action: 'update',
-            entity: 'pt_session_booking',
-            entity_id: req.params.id,
-            flag_name: 'update PT session booking failed - session expired',
-            user_name: req.user?.name || 'system',
-            user_email: req.user?.email || null,
-            user_id: auth_user_id,
-            request_body: req.body,
-            ip_address: getClientIp(req),
-            user_agent: getUserAgent(req),
-            message: `Failed to update PT session booking - session expired (booking: ${booking_time}, end: ${ptSession.end_date})`,
+            message: `Failed to update PT session booking - ${validation.message} (booking: ${booking_time}, effective end: ${validation.effectiveEndDate})`,
           },
           statusCode: 400
         });
@@ -659,6 +617,7 @@ export const ptsessionBookingController = {
 
       // Validasi bentrok waktu booking
       const minutes = plan.minutes_per_session;
+      const bookingStart = new Date(booking_time);
       const bookingEnd = new Date(bookingStart.getTime() + minutes * 60 * 1000 + 1000); // +1 detik
       const overlapBooking = await prisma.pTSessionBooking.findFirst({
         where: {

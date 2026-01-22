@@ -2,6 +2,7 @@ import { personalTrainerSessionRepository } from './personaltrainersession.repos
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import { formatTanggal } from '../../utils/format.js';
 import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
+import { calculateEndDate } from '../../utils/ptSessionHelper.js';
 import { ptsessionBookingRepository } from '../ptsessionbooking/ptsessionbooking.repository.js';
 import { transactionRepository } from '../transaction/transaction.repository.js';
 import { generateInvoicePDF } from '../../utils/invoiceGenerator.js';
@@ -329,23 +330,31 @@ export const personalTrainerSessionController = {
         memberName = member?.name || '';
       }      
 
-      // Hitung end_date otomatis dari start_date + durasi plan
+      // Hitung end_date otomatis dari start_date + durasi plan menggunakan helper
       let startDate = data.start_date ? new Date(data.start_date) : new Date();
       let endDate = new Date(startDate);
       if (plan) {
-        if (plan.duration_unit === 'day') {
-          endDate.setDate(endDate.getDate() + plan.duration_value);
-        } else if (plan.duration_unit === 'month') {
-          endDate.setMonth(endDate.getMonth() + plan.duration_value);
-        } else if (plan.duration_unit === 'year') {
-          endDate.setFullYear(endDate.getFullYear() + plan.duration_value);
-        }
+        endDate = calculateEndDate(startDate, plan);
       }
       if (data.extra_duration_days) {
         endDate.setDate(endDate.getDate() + Number(data.extra_duration_days));
       }
       data.start_date = startDate;
       data.end_date = endDate;
+      
+      // Auto-set status berdasarkan start_date dan end_date
+      const now = new Date();
+      if (startDate > now) {
+        // Start date di masa depan
+        data.status = 'pending';
+      } else if (now > endDate) {
+        // Sudah melewati end date
+        data.status = 'expired';
+      } else {
+        // Sedang aktif (start_date <= now <= end_date)
+        data.status = 'active';
+      }
+      
       data.name = `${planName} - ${ptName} (${formatTanggal(startDate)} - ${formatTanggal(endDate)})`;
 
       // Generate qr_code: planname_membername_timestamptz
@@ -500,24 +509,51 @@ export const personalTrainerSessionController = {
 
           const planChanged = data.pt_session_plan_id && data.pt_session_plan_id != oldSession.pt_session_plan_id;
           const memberChanged = data.user_member_id && data.user_member_id != oldSession.user_member_id;
-          // Hitung end_date otomatis jika start_date diubah
-          if (data.start_date && planName) {
-            let endDate = new Date(data.start_date);
+          const startDateChanged = data.start_date && new Date(data.start_date).getTime() !== new Date(oldSession.start_date).getTime();
+          
+          // Hitung end_date otomatis jika start_date atau plan diubah menggunakan helper
+          if ((data.start_date || planChanged) && data.pt_session_plan_id) {
             const plan = await import('../ptsessionplan/ptsessionplan.repository.js').then(mod => mod.ptSessionPlanRepository.findById(data.pt_session_plan_id));
             if (plan) {
-              if (plan.duration_unit === 'day') {
-                endDate.setDate(endDate.getDate() + plan.duration_value);
-              } else if (plan.duration_unit === 'month') {
-                endDate.setMonth(endDate.getMonth() + plan.duration_value);
-              } else if (plan.duration_unit === 'year') {
-                endDate.setFullYear(endDate.getFullYear() + plan.duration_value);
+              const timestamp = new Date().toISOString();
+              data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
+              const startDate = data.start_date ? new Date(data.start_date) : new Date(oldSession.start_date);
+              data.end_date = calculateEndDate(startDate, plan);
+              
+              // Auto-update status berdasarkan start_date dan end_date
+              const now = new Date();
+              if (startDate > now) {
+                // Start date di masa depan
+                data.status = 'pending';
+              } else if (now > data.end_date) {
+                // Sudah melewati end date
+                data.status = 'expired';
+              } else {
+                // Sedang aktif (start_date <= now <= end_date)
+                data.status = 'active';
               }
-              data.end_date = endDate;
             }
-          }
-          if (planChanged || memberChanged) {
-            const timestamp = new Date().toISOString();
-            data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
+          } else if (startDateChanged || planChanged) {
+            // Jika hanya start_date yang berubah (tanpa plan_id di request body), 
+            // tetap hitung ulang menggunakan plan yang sudah ada
+            const plan = await import('../ptsessionplan/ptsessionplan.repository.js').then(mod => mod.ptSessionPlanRepository.findById(oldSession.pt_session_plan_id));
+            if (plan) {
+              const startDate = data.start_date ? new Date(data.start_date) : new Date(oldSession.start_date);
+              data.end_date = calculateEndDate(startDate, plan);
+              
+              // Auto-update status berdasarkan start_date dan end_date
+              const now = new Date();
+              if (startDate > now) {
+                // Start date di masa depan
+                data.status = 'pending';
+              } else if (now > data.end_date) {
+                // Sudah melewati end date
+                data.status = 'expired';
+              } else {
+                // Sedang aktif (start_date <= now <= end_date)
+                data.status = 'active';
+              }
+            }
           }
 
           const updated = await personalTrainerSessionRepository.update(req.params.id, data);
@@ -706,7 +742,7 @@ export const personalTrainerSessionController = {
       });
     }
   },
-
+  
   renewPTSession: async (req, res) => {
     try {
       const data = req.body;

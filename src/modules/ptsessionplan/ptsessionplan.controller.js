@@ -2,6 +2,8 @@ import { ptSessionPlanRepository } from './ptsessionplan.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 import { logAndRespond } from '../../utils/logAndRespond.js';
+import prisma from '../../config/database.js';
+import { calculateEndDate } from '../../utils/ptSessionHelper.js';
 
 export const ptSessionPlanController = {
   getAll: async (req, res) => {
@@ -267,6 +269,122 @@ export const ptSessionPlanController = {
       const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
       const updated = await ptSessionPlanRepository.update(req.params.id, data);
+      
+      // Update status PersonalTrainerSession yang berelasi dengan plan ini
+      // jika duration_value atau duration_unit berubah
+      const durationChanged = (
+        existing.duration_value !== updated.duration_value ||
+        existing.duration_unit !== updated.duration_unit
+      );
+      
+      if (durationChanged) {
+        // console.log(`PT Plan duration changed: ${existing.duration_value} ${existing.duration_unit} → ${updated.duration_value} ${updated.duration_unit}`);
+        
+        // Ambil semua PersonalTrainerSession yang menggunakan plan ini
+        // HANYA yang statusnya bukan 'expired' untuk menghindari reactivation otomatis
+        const relatedSessions = await prisma.personalTrainerSession.findMany({
+          where: {
+            pt_session_plan_id: updated.id,
+            is_deleted: false,
+            status: {
+              not: 'expired' // Skip yang sudah expired agar tidak ter-reactivate
+            }
+            
+            // Uncomment jika ingin lebih strict (hanya update yang expired kurang dari 1 bulan)
+            // AND: [
+            //   {
+            //     OR: [
+            //       { status: { not: 'expired' } }, // Allow active/pending
+            //       { 
+            //         AND: [
+            //           { status: 'expired' },
+            //           { 
+            //             end_date: { 
+            //               gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) // Expired kurang dari 1 bulan
+            //             }
+            //           }
+            //         ]
+            //       }
+            //     ]
+            //   }
+            // ]
+          }
+        });
+        
+        // console.log(`Found ${relatedSessions.length} related active/pending PT sessions to update`);
+        
+        // Update status dan end_date setiap session berdasarkan perhitungan baru
+        for (const session of relatedSessions) {
+          const calculatedEndDate = calculateEndDate(session.start_date, updated);
+          const now = new Date();
+          const startDate = new Date(session.start_date);
+          
+          // Tentukan status baru berdasarkan perhitungan start_date dan end_date
+          let newStatus = session.status;
+          
+          if (startDate > now) {
+            // Start date di masa depan
+            newStatus = 'pending';
+          } else if (now > calculatedEndDate) {
+            // Sudah expired
+            newStatus = 'expired';
+          } else {
+            // Masih aktif (start_date <= now <= end_date)
+            newStatus = 'active';
+          }
+          
+          // Update status dan end_date snapshot
+          const needsUpdate = (
+            newStatus !== session.status || 
+            session.end_date.getTime() !== calculatedEndDate.getTime()
+          );
+          
+          if (needsUpdate) {
+            const sessionBefore = { ...session };
+            const updatedSession = await prisma.personalTrainerSession.update({
+              where: { id: session.id },
+              data: {
+                status: newStatus,
+                end_date: calculatedEndDate,
+                updated_at: nowWib,
+                updated_by: auth_user_id || 'system'
+              }
+            });
+            
+            // Log the session update
+            await logAudit({
+              action: 'update',
+              entity: 'personal_trainer_session',
+              entity_id: String(session.id),
+              flag_name: `auto-update PT session due to plan change: ${updated.name}`,
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: auth_user_id,
+              request_body: {
+                trigger: 'pt_session_plan_update',
+                plan_id: updated.id,
+                plan_name: updated.name
+              },
+              changes: {
+                before: {
+                  status: sessionBefore.status,
+                  end_date: sessionBefore.end_date
+                },
+                after: {
+                  status: newStatus,
+                  end_date: calculatedEndDate
+                }
+              },
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: `PT session ID ${session.id}: status updated from ${sessionBefore.status} to ${newStatus}, end_date updated to ${calculatedEndDate.toISOString()}`,
+              response_data: updatedSession
+            });
+            
+            // console.log(`  Session ID ${session.id}: end_date updated to ${calculatedEndDate.toISOString()}`);
+          }
+        }
+      }
       
       // Track changes for audit
       const changes = {
