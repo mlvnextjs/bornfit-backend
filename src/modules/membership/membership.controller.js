@@ -1,4 +1,5 @@
 import { updateMembershipStatusCron } from '../../cron/updateMembershipStatus.js';
+import { sendMembershipRenewalReminderCron, bulkSendRenewalReminder } from '../../cron/sendMembershipRenewalReminder.js';
 import { membershipRepository } from './membership.repository.js';
 import { userRepository } from '../user/user.repository.js';
 import { membershipPlanRepository } from '../membershipPlan/membershipPlan.repository.js';
@@ -8,7 +9,9 @@ import { transactionRepository } from '../transaction/transaction.repository.js'
 import { generateInvoicePDF } from '../../utils/invoiceGenerator.js';
 import { generateAgreementPDF } from '../../utils/agreementGenerator.js';
 import { emailService } from '../../utils/emailService.js';
-import { getClientIp, getUserAgent, logSuccess, logError } from '../../utils/auditLogger.js';
+import { getClientIp, getUserAgent, logSuccess, logError, logWarning } from '../../utils/auditLogger.js';
+import { emailQueue } from '../../config/queue.js';
+import prisma from '../../config/database.js';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -1382,5 +1385,741 @@ export const membershipController = {
         statusCode: 500
       });
     }
-  }
+  },
+
+  sendRenewEmail: async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const { membershipId } = req.body;
+      
+      // Validasi user
+      const user = await userRepository.findById(Number(userId));
+      if (!user) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'User not found',
+          data: null,
+          logParams: {
+            action: 'send',
+            entity: 'membership',
+            entity_id: membershipId || null,
+            flag_name: 'send renewal email failed - user not found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id || null,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'User not found',
+            error_code: '404',
+          },
+          statusCode: 404
+        });
+      }
+
+      if (user.role !== 'member') {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'Only members can receive renewal reminders',
+          data: null,
+          logParams: {
+            action: 'send',
+            entity: 'membership',
+            entity_id: membershipId || null,
+            flag_name: 'send renewal email failed - not a member',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id || null,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'Only members can receive renewal reminders',
+            error_code: '400',
+          },
+          statusCode: 400
+        });
+      }
+
+      if (!user.email) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'User does not have an email address',
+          data: null,
+          logParams: {
+            action: 'send',
+            entity: 'membership',
+            entity_id: membershipId || null,
+            flag_name: 'send renewal email failed - no email',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id || null,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'User does not have an email address',
+            error_code: '400',
+          },
+          statusCode: 400
+        });
+      }
+
+      // Validasi membership jika membershipId disediakan
+      let membership = null;
+      let membershipPlan = null;
+      if (membershipId) {
+        membership = await membershipRepository.findByUserMembershipId(Number(userId), Number(membershipId));
+        if (!membership) {
+          return await logAndRespond({
+            res,
+            success: false,
+            message: 'Membership not found',
+            data: null,
+            logParams: {
+              action: 'send',
+              entity: 'membership',
+              entity_id: membershipId,
+              flag_name: 'send renewal email failed - membership not found',
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: req.user?.id || null,
+              request_body: req.body,
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: 'Membership not found',
+              error_code: '404',
+            },
+            statusCode: 404
+          });
+        }
+
+        // Cek apakah membership sudah expired
+        if (membership.is_active) {
+          return await logAndRespond({
+            res,
+            success: false,
+            message: 'Membership is still active. Renewal reminder can only be sent for expired memberships.',
+            data: null,
+            logParams: {
+              action: 'send',
+              entity: 'membership',
+              entity_id: membershipId,
+              flag_name: 'send renewal email failed - membership still active',
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: req.user?.id || null,
+              request_body: req.body,
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: 'Membership is still active',
+              error_code: '400',
+            },
+            statusCode: 400
+          });
+        }
+
+        membershipPlan = await membershipPlanRepository.findById(membership.membership_plan_id);
+      }
+
+      // Kirim email renewal reminder
+      const emailResult = await emailService.sendRenewalReminder({
+        email: user.email,
+        userName: user.name,
+        membershipPlanName: membershipPlan?.name || null,
+        expiredDate: membership?.end_date || null,
+      });
+
+      if (!emailResult.success) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: `Failed to send renewal email: ${emailResult.message}`,
+          data: null,
+          logParams: {
+            action: 'send',
+            entity: 'membership',
+            entity_id: membershipId || null,
+            flag_name: 'send renewal email failed - email service error',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id || null,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Failed to send renewal email: ${emailResult.message}`,
+            error_code: '500',
+          },
+          statusCode: 500
+        });
+      }
+
+      // Update membership dengan renewal_reminder_sent_at timestamp
+      if (membershipId) {
+        const nowUtc = new Date();
+        const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+        await membershipRepository.update(Number(membershipId), {
+          renewal_reminder_sent_at: nowWib,
+          updated_by: req.user?.id ? String(req.user?.id) : 'system',
+          updated_at: nowWib,
+        });
+      }
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Membership renewal email sent successfully',
+        data: {
+          email: user.email,
+          userName: user.name,
+          membershipPlan: membershipPlan?.name || null,
+        },
+        logParams: {
+          action: 'send_email',
+          entity: 'membership',
+          entity_id: membershipId || null,
+          flag_name: `send renewal email to ${user.name}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Renewal email sent successfully to ${user.email}`,
+          response_data: emailResult,
+        },
+        statusCode: 200
+      });
+    } catch (err) {
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'send_email',
+          entity: 'membership',
+          entity_id: req.body?.membershipId || null,
+          flag_name: 'send renewal email failed - exception',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to send renewal email: ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
+    }
+  },
+
+  // Bulk send renewal reminders to all expired memberships
+  // Uses queue for async processing - returns immediately
+  bulkSendRenewalEmail: async (req, res) => {
+    try {
+      console.log('[BULK SEND] Queueing bulk send renewal reminders job...');
+
+      // Create unique job ID
+      const jobId = `bulk-renewal-${Date.now()}`;
+      const triggeredBy = req.user?.name || 'Admin';
+      const triggeredByUserId = req.user?.id || null;
+      const triggeredAt = new Date().toISOString();
+
+      // Create initial audit log with "processing" status
+      const initialLog = await logWarning({
+        action: 'bulk_send_renewal_email',
+        entity: 'membership',
+        entity_id: null,
+        flag_name: 'bulk send renewal email',
+        user_name: triggeredBy,
+        user_email: req.user?.email || null,
+        user_id: triggeredByUserId,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Bulk renewal email job queued and processing: ${jobId}. Please wait for completion.`,
+        response_data: { jobId, status: 'processing' }
+      });
+
+      const auditLogId = initialLog?.id || null;
+
+      // Add job to queue (returns immediately)
+      const job = await emailQueue.add('bulk-renewal-reminder', {
+        jobId,
+        triggeredBy,
+        triggeredByUserId,
+        triggeredAt,
+        auditLogId // Pass audit log ID to worker
+      });
+
+      console.log(`✅ Job ${jobId} added to queue with ID: ${job.id}`);
+
+      // Return immediately with job info
+      return res.status(202).json({
+        success: true,
+        message: 'Bulk renewal email job queued successfully. Processing in background. Check audit logs for results.',
+        data: {
+          jobId: job.id,
+          jobName: jobId,
+          triggeredBy,
+          triggeredAt,
+          auditLogId,
+          status: 'queued'
+        }
+      });
+    } catch (err) {
+      console.error('[BULK SEND] Error queueing job:', err);
+      
+      return await logAndRespond({
+        res,
+        success: false,
+        message: `Failed to queue bulk send job: ${cleanPrismaError(err)}`,
+        data: null,
+        logParams: {
+          action: 'bulk_send_email_queue_error',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'bulk send renewal emails queue exception',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: cleanPrismaError(err),
+          response_data: null,
+        },
+        statusCode: 500
+      });
+    }
+  },
+
+  // Get bulk send job status
+  getBulkSendJobStatus: async (req, res) => {
+    try {
+      const { jobId } = req.params;
+
+      const job = await emailQueue.getJob(jobId);
+      
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          message: 'Job not found'
+        });
+      }
+
+      const state = await job.getState();
+      const progress = job.progress();
+      const result = job.returnvalue;
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          jobId: job.id,
+          state,
+          progress,
+          result,
+          createdAt: job.timestamp,
+          processedAt: job.processedOn,
+          finishedAt: job.finishedOn,
+          failedReason: job.failedReason
+        }
+      });
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        message: cleanPrismaError(err)
+      });
+    }
+  },
+
+  // Original sync version - keep for backward compatibility or manual trigger
+  bulkSendRenewalEmailSync: async (req, res) => {
+    try {
+      console.log('[BULK SEND] Starting bulk send renewal reminders (same as cron)...');
+
+      // Call the same function as cron job with user info
+      const updatedBy = req.user?.id ? String(req.user?.id) : 'system';
+      const result = await bulkSendRenewalReminder(updatedBy);
+
+      // Determine success based on results
+      const totalProcessed = result.totalSent + result.totalFailed;
+      
+      // If no emails were processed at all, return error
+      if (totalProcessed === 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No eligible memberships found for renewal reminders',
+          data: result,
+          logParams: {
+            action: 'bulk_send_email',
+            entity: 'membership',
+            entity_id: null,
+            flag_name: 'bulk send renewal emails - no recipients',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id || null,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: 'No eligible memberships found',
+            response_data: result,
+          },
+          statusCode: 200
+        });
+      }
+
+      // If all emails failed, return error
+      if (result.totalSent === 0 && result.totalFailed > 0) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: `All ${result.totalFailed} renewal reminder emails failed to send. Please check email configuration and logs.`,
+          data: result,
+          logParams: {
+            action: 'bulk_send_email',
+            entity: 'membership',
+            entity_id: null,
+            flag_name: 'bulk send renewal emails - all failed',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id || null,
+            request_body: req.body,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `All emails failed: ${result.totalFailed} failures`,
+            response_data: result,
+          },
+          statusCode: 200
+        });
+      }
+
+      // If some emails failed, return success with warning message
+      const message = result.totalFailed > 0
+        ? `Bulk send completed with ${result.totalFailed} failures. ${result.totalSent} emails sent successfully.`
+        : 'All renewal reminder emails sent successfully';
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message,
+        data: result,
+        logParams: {
+          action: 'bulk_send_email',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'bulk send renewal emails (3 scenarios)',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Bulk send completed: ${result.totalSent} sent, ${result.totalFailed} failed`,
+          response_data: result,
+        },
+        statusCode: 200
+      });
+    } catch (err) {
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'bulk_send_email',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'bulk send renewal emails exception',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Exception in bulk send renewal emails: ${err.message}`,
+          error_code: 'EXCEPTION',
+          error_stack: err.stack,
+        },
+        statusCode: 200 // Return 200 to prevent retry, but with success: false
+      });
+    }
+  },
+
+  // Manually trigger renewal reminder cron (for testing or manual run)
+  triggerRenewalReminderCron: async (req, res) => {
+    try {
+      console.log('[MANUAL TRIGGER] Starting renewal reminder cron...');
+
+      const updatedBy = req.user?.id ? String(req.user?.id) : 'system';
+      const result = await sendMembershipRenewalReminderCron(updatedBy);
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Renewal reminder cron executed successfully',
+        data: result,
+        logParams: {
+          action: 'cron_trigger',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'trigger renewal reminder cron',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Renewal reminder cron completed: ${result.totalSent} sent, ${result.totalFailed} failed`,
+          response_data: result,
+        },
+        statusCode: 200
+      });
+    } catch (err) {
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'cron_trigger',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'trigger renewal reminder cron failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to trigger renewal reminder cron: ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
+    }
+  },
+
+  // Send follow-up renewal reminder to members who haven't renewed after 14 days
+  // Only send to expired memberships where:
+  // 1. renewal_reminder_sent_at was more than 14 days ago
+  // 2. User doesn't have any active membership (hasn't renewed yet)
+  // 3. Membership is not transferred
+  // 4. Membership is not frozen
+  sendRenewalFollowUp: async (req, res) => {
+    try {
+      console.log('[FOLLOW-UP] Starting follow-up renewal reminders (14 days after last reminder)...');
+
+      const now = new Date();
+      const fourteenDaysAgo = new Date(now);
+      fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
+
+      // Find expired memberships where last reminder was sent 14+ days ago
+      const candidateMemberships = await membershipRepository.findAll({
+        where: {
+          status: 'expired',
+          is_active: false,
+          is_transferred: false,
+          renewal_reminder_sent_at: {
+            lte: fourteenDaysAgo,
+            not: null
+          }
+        }
+      });
+
+      console.log(`[FOLLOW-UP] Found ${candidateMemberships.length} candidate memberships for follow-up`);
+
+      let totalSent = 0;
+      let totalSkipped = 0;
+      let totalFailed = 0;
+      const skipReasons = {
+        hasActiveMembership: 0,
+        isFrozen: 0,
+        noEmail: 0,
+        notMember: 0
+      };
+      const logs = [];
+
+      for (const membership of candidateMemberships) {
+        try {
+          // Enrich with user and plan data
+          const user = await userRepository.findById(membership.user_id);
+          const plan = await membershipPlanRepository.findById(membership.membership_plan_id);
+
+          // Check 1: User must be a member with email
+          if (!user || user.role !== 'member') {
+            totalSkipped++;
+            skipReasons.notMember++;
+            logs.push(`[SKIP] User ID ${membership.user_id} - Not a member role`);
+            continue;
+          }
+
+          if (!user.email) {
+            totalSkipped++;
+            skipReasons.noEmail++;
+            logs.push(`[SKIP] User ${user.name} - No email address`);
+            continue;
+          }
+
+          // Check 2: User should NOT have any active membership (belum renew)
+          const activeMemberships = await membershipRepository.findAll({
+            where: {
+              user_id: membership.user_id,
+              status: 'active',
+              is_active: true,
+              is_transferred: false
+            }
+          });
+
+          if (activeMemberships && activeMemberships.length > 0) {
+            totalSkipped++;
+            skipReasons.hasActiveMembership++;
+            logs.push(`[SKIP] User ${user.name} - Already has active membership (renewed)`);
+            continue;
+          }
+
+          // Check 3: Membership should NOT be frozen
+          const activeFreezes = await prisma.membershipFreeze.findMany({
+            where: {
+              membership_id: membership.id,
+              status: 'active',
+            }
+          });
+
+          if (activeFreezes && activeFreezes.length > 0) {
+            totalSkipped++;
+            skipReasons.isFrozen++;
+            logs.push(`[SKIP] User ${user.name} - Membership is frozen`);
+            continue;
+          }
+
+          // All checks passed - send follow-up email
+          const emailResult = await emailService.sendRenewalReminder({
+            email: user.email,
+            userName: user.name,
+            membershipPlanName: plan?.name || 'Membership',
+            expiredDate: membership.end_date,
+            reminderType: 'follow_up_14_days'
+          });
+
+          if (emailResult.success) {
+            totalSent++;
+            logs.push(`[SENT] Follow-up reminder to ${user.email} (${user.name})`);
+
+            // Update renewal_reminder_sent_at timestamp
+            const nowUtc = new Date();
+            const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+            const updatedBy = req.user?.id ? String(req.user?.id) : 'system';
+            
+            await membershipRepository.update(membership.id, {
+              renewal_reminder_sent_at: nowWib,
+              updated_by: updatedBy,
+              updated_at: nowWib,
+            });
+
+          } else {
+            totalFailed++;
+            logs.push(`[FAILED] ${user.email} - ${emailResult.message}`);
+          }
+
+          // Small delay to avoid overwhelming email server
+          await new Promise(resolve => setTimeout(resolve, 100));
+
+        } catch (error) {
+          totalFailed++;
+          logs.push(`[ERROR] Membership ID ${membership.id} - ${error.message}`);
+          console.error(`[FOLLOW-UP ERROR]`, error);
+        }
+      }
+
+      const summaryLogs = [
+        `[FOLLOW-UP] Completed:`,
+        `  - Total candidates: ${candidateMemberships.length}`,
+        `  - Emails sent: ${totalSent}`,
+        `  - Skipped: ${totalSkipped}`,
+        `    • Has active membership: ${skipReasons.hasActiveMembership}`,
+        `    • Membership frozen: ${skipReasons.isFrozen}`,
+        `    • No email: ${skipReasons.noEmail}`,
+        `    • Not member role: ${skipReasons.notMember}`,
+        `  - Failed: ${totalFailed}`
+      ];
+
+      summaryLogs.forEach(log => {
+        console.log(log);
+        logs.push(log);
+      });
+
+      const result = {
+        success: true,
+        totalCandidates: candidateMemberships.length,
+        totalSent,
+        totalSkipped,
+        totalFailed,
+        skipReasons,
+        logs
+      };
+
+      // Determine response message
+      let message = 'Follow-up renewal reminders sent successfully';
+      if (totalSent === 0 && candidateMemberships.length === 0) {
+        message = 'No memberships found that need follow-up reminders (14 days after last reminder)';
+      } else if (totalSent === 0 && totalSkipped > 0) {
+        message = `All ${totalSkipped} eligible memberships were skipped (members already renewed or membership frozen)`;
+      } else if (totalFailed > 0) {
+        message = `Follow-up completed with ${totalFailed} failures. ${totalSent} emails sent successfully.`;
+      }
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message,
+        data: result,
+        logParams: {
+          action: 'send_follow_up_email',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'send follow-up renewal reminders (14 days)',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Follow-up renewal reminders: ${totalSent} sent, ${totalSkipped} skipped, ${totalFailed} failed`,
+          response_data: result,
+        },
+        statusCode: 200
+      });
+
+    } catch (err) {
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'send_follow_up_email',
+          entity: 'membership',
+          entity_id: null,
+          flag_name: 'send follow-up renewal reminders failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id || null,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to send follow-up renewal reminders: ${err}`,
+          error_code: '500',
+          error_stack: err.stack,
+        },
+        statusCode: 500
+      });
+    }
+  },
 };

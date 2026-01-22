@@ -5,6 +5,10 @@ export const auditLogRepository = {
     return await prisma.auditLog.create({ data });
   },
 
+  update: async (id, data) => {
+    return await prisma.auditLog.update({ where: { id: Number(id) }, data, });
+  },
+
   findAll: async (filters = {}) => {
     const { page = 1, limit = 50, action, entity, user_id, startDate, endDate, user_name, exclude_action, status } = filters;
     const where = {};

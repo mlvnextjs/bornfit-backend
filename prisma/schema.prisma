@@ -123,6 +123,7 @@ model Membership {
   is_active               Boolean  @default(true)
   is_transferred          Boolean  @default(false)
   previous_membership_id Int?
+  renewal_reminder_sent_at DateTime? // tracking when renewal reminder email was sent
   deleted_at              DateTime?
   deleted_by              String?
   created_at              DateTime @default(now())
@@ -502,6 +503,8 @@ model AuditLog {
   response_data String?  @db.Text // JSON string of response data (optional)
   
   created_at    DateTime @default(now())
+  updated_at    DateTime?
+  updated_by    String?  // Name of user who updated this log entry
 
   @@map("audit_log")
   @@index([timestamp])

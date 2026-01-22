@@ -433,5 +433,233 @@ export const emailService = {
         email: email
       };
     }
+  },
+
+  /**
+   * Send Membership Renewal Reminder Email
+   * @param {Object} params
+   * @param {string} params.email - Recipient email
+   * @param {string} params.userName - User name
+   * @param {string} params.membershipPlanName - Name of the expired membership plan (optional)
+   * @param {Date} params.expiredDate - Date when membership expired (optional)
+   * @param {string} params.reminderType - Type of reminder: before_expiry, one_day_after, seven_days_after, bulk_send (optional)
+   * @returns {Promise<Object>}
+   */
+  async sendRenewalReminder({ email, userName, membershipPlanName = null, expiredDate = null, reminderType = 'bulk_send' }) {
+    try {
+      // Untuk bulk send, skip email yang invalid tanpa throw error
+      if (!this.validateEmail(email)) {
+        const errorMsg = `Invalid email format: ${email}`;
+        console.error(`[Renewal Reminder] ${errorMsg}`);
+        
+        // Untuk bulk send, return error tanpa throw agar tidak menghentikan proses
+        if (reminderType === 'bulk_send' || reminderType === 'before_expiry' || 
+            reminderType === 'one_day_after' || reminderType === 'seven_days_after') {
+          return {
+            success: false,
+            message: errorMsg,
+            email: email,
+            skipped: true
+          };
+        }
+        
+        // Untuk single send, tetap throw error
+        throw new Error(errorMsg);
+      }
+
+      const transporter = createTransporter();
+
+      const expiredDateStr = expiredDate 
+        ? new Date(expiredDate).toLocaleDateString('id-ID', { 
+            day: 'numeric', 
+            month: 'long', 
+            year: 'numeric' 
+          })
+        : null;
+
+      // Customize message based on reminder type
+      let reminderTitle = '⏰ Membership Renewal Reminder';
+      let reminderMessage = '';
+      let urgencyLevel = 'normal';
+      
+      switch (reminderType) {
+        case 'before_expiry':
+          reminderTitle = '⏰ Your Membership is Expiring Soon!';
+          reminderMessage = membershipPlanName 
+            ? `Your <strong>${membershipPlanName}</strong> membership will expire${expiredDateStr ? ` on ${expiredDateStr}` : ' soon'}. Don't miss out on your fitness journey!`
+            : 'Your membership will expire soon. Renew now to continue enjoying our services.';
+          urgencyLevel = 'warning';
+          break;
+        case 'one_day_after':
+          reminderTitle = '😢 We Miss You Already!';
+          reminderMessage = membershipPlanName 
+            ? `Your <strong>${membershipPlanName}</strong> membership expired${expiredDateStr ? ` on ${expiredDateStr}` : ' yesterday'}. Renew today to get back on track!`
+            : 'Your membership has expired. Renew now to continue your fitness goals.';
+          urgencyLevel = 'urgent';
+          break;
+        case 'seven_days_after':
+          reminderTitle = '🚨 Final Reminder - Renew Your Membership';
+          reminderMessage = membershipPlanName 
+            ? `Your <strong>${membershipPlanName}</strong> membership expired${expiredDateStr ? ` on ${expiredDateStr}` : ' 7 days ago'}. This is your final reminder - renew now before it's too late!`
+            : 'Your membership expired 7 days ago. This is your final reminder to renew.';
+          urgencyLevel = 'critical';
+          break;
+        case 'expired_general':
+          reminderTitle = '⏰ Renew Your Membership';
+          reminderMessage = membershipPlanName 
+            ? `Your <strong>${membershipPlanName}</strong> membership has expired${expiredDateStr ? ` on ${expiredDateStr}` : ''}. Renew now to continue enjoying our premium facilities!`
+            : 'Your membership has expired. Renew now to continue enjoying our services.';
+          urgencyLevel = 'normal';
+          break;
+        default:
+          reminderMessage = membershipPlanName 
+            ? `Your <strong>${membershipPlanName}</strong> membership has expired${expiredDateStr ? ` on ${expiredDateStr}` : ''}. Please renew it to continue enjoying our services.`
+            : 'Your membership has expired. Please renew it to continue enjoying our services.';
+      }
+
+      // Set box color based on urgency
+      const boxColor = urgencyLevel === 'critical' ? '#FF6B6B' : 
+                       urgencyLevel === 'urgent' ? '#FFA500' : 
+                       urgencyLevel === 'warning' ? '#FFD700' : '#ECC121';
+
+      const emailBody = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <style>
+            body {
+              font-family: Arial, sans-serif;
+              line-height: 1.6;
+              color: #333;
+              max-width: 600px;
+              margin: 0 auto;
+              padding: 20px;
+            }
+            .header {
+              background: linear-gradient(135deg, #ECC121 0%, #F5D547 100%);
+              padding: 30px;
+              text-align: center;
+              border-radius: 10px 10px 0 0;
+            }
+            .header h1 {
+              color: #000;
+              margin: 0;
+              font-size: 28px;
+            }
+            .content {
+              background: #fff;
+              padding: 30px;
+              border: 1px solid #e0e0e0;
+              border-top: none;
+            }
+            .renewal-box {
+              background: #FFF9E6;
+              border-left: 4px solid ${boxColor};
+              padding: 20px;
+              border-radius: 8px;
+              margin: 20px 0;
+            }
+            .renewal-box h2 {
+              color: ${urgencyLevel === 'critical' ? '#C0392B' : urgencyLevel === 'urgent' ? '#D68910' : '#D4A017'};
+              margin-top: 0;
+            }
+            .cta-button {
+              display: inline-block;
+              padding: 15px 30px;
+              background: #ECC121;
+              color: #000;
+              text-decoration: none;
+              border-radius: 5px;
+              font-weight: bold;
+              margin: 20px 0;
+              text-align: center;
+            }
+            .contact-info {
+              background: #f9f9f9;
+              padding: 15px;
+              border-radius: 8px;
+              margin: 20px 0;
+            }
+            .footer {
+              background: #f5f5f5;
+              padding: 20px;
+              text-align: center;
+              font-size: 12px;
+              color: #666;
+              border-radius: 0 0 10px 10px;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1>🏋️ BORNFIT GYM</h1>
+          </div>
+          
+          <div class="content">
+            <p style="font-size: 18px;">Hello <strong>${userName}</strong>,</p>
+            
+            <div class="renewal-box">
+              <h2>${reminderTitle}</h2>
+              <p>${reminderMessage}</p>
+              <p><strong>Renew now to continue enjoying our premium facilities and services!</strong></p>
+            </div>
+            
+            <p>${urgencyLevel === 'critical' 
+              ? 'This is your final reminder. Don\'t let your fitness goals slip away!' 
+              : urgencyLevel === 'urgent' 
+              ? 'Get back to the gym and continue your fitness journey with us!' 
+              : 'We miss seeing you at the gym! Renew your membership today and get back to achieving your fitness goals with us.'}</p>
+            
+            <div style="text-align: center;">
+              <a href="https://wa.me/${process.env.ADMIN_PHONE_62 || '6285782135542'}?text=Halo%20saya%20ingin%20renew%20membership" 
+                class="cta-button" 
+                target="_blank">
+                Renew Membership Now
+              </a>
+
+            </div>
+            
+            <div class="contact-info">
+              <h3 style="margin-top: 0;">📞 Need Assistance?</h3>
+              <p>If you need any assistance or have questions about renewal, feel free to contact us:</p>
+              <p style="margin: 5px 0;"><strong>Phone:</strong> ${process.env.ADMIN_PHONE || '6285782135542'}</p>
+              <p style="margin: 5px 0;"><strong>Email:</strong> ${process.env.SMTP_USER || 'bornfit.id@gmail.com'}</p>
+            </div>
+            
+            <p style="margin-top: 30px;">
+              <strong>Stay Strong!</strong><br>
+              The BornFit Team
+            </p>
+          </div>
+          
+          <div class="footer">
+            <p>This is an automated reminder from BornFit Gym.</p>
+            <p>© ${new Date().getFullYear()} BornFit Gym. All rights reserved.</p>
+          </div>
+        </body>
+        </html>
+      `;
+
+      const info = await transporter.sendMail({
+        from: `"${process.env.EMAIL_FROM_NAME || 'BornFit Gym'}" <${process.env.SMTP_USER}>`,
+        to: email,
+        subject: 'Membership Renewal - BornFit Gym',
+        html: emailBody
+      });
+
+      return {
+        success: true,
+        message: 'Renewal reminder sent successfully',
+        messageId: info.messageId,
+        email: email
+      };
+    } catch (error) {
+      console.error('Error sending renewal reminder email:', error);
+      return {
+        success: false,
+        message: error.message,
+        email: email
+      };
+    }
   }
 };

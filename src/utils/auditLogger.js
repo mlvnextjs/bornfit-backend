@@ -75,7 +75,7 @@ export const logAudit = async ({
       response_data: response_data ? JSON.stringify(response_data) : null,
     };
 
-    await auditLogRepository.create(auditData);
+    const createdLog = await auditLogRepository.create(auditData);
     
     // Log to console in development
     if (process.env.NODE_ENV !== 'production') {
@@ -87,9 +87,12 @@ export const logAudit = async ({
         message: message || flag_name,
       });
     }
+
+    return createdLog; // Return the created log with ID
   } catch (err) {
     // Don't throw error, just log it - audit logging should not break the main flow
     console.error('Failed to create audit log:', err);
+    return null;
   }
 };
 
@@ -112,6 +115,66 @@ export const logWarning = async (params) => {
     ...params,
     status: 'warning',
   });
+};
+
+/**
+ * Update existing audit log entry
+ * @param {number} logId - ID of audit log to update
+ * @param {Object} updates - Fields to update
+ * @param {string} updatedBy - Name of user updating the log
+ */
+export const updateAuditLog = async (logId, updates, updatedBy = 'system') => {
+  try {
+    console.log('[UPDATE AUDIT LOG] Attempting to update:', {
+      logId,
+      updatedBy,
+      status: updates.status,
+      message: updates.message?.substring(0, 50)
+    });
+    
+    const nowUtc = new Date();
+    const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+    
+    const updateData = {
+      ...updates,
+      updated_at: nowWib,
+      updated_by: updatedBy
+    };
+
+    // Sanitize request_body if present
+    if (updateData.request_body && typeof updateData.request_body === 'object') {
+      const sanitized = { ...updateData.request_body };
+      const sensitiveFields = ['password', 'token', 'secret', 'api_key', 'credit_card'];
+      sensitiveFields.forEach(field => {
+        if (sanitized[field]) {
+          sanitized[field] = '***REDACTED***';
+        }
+      });
+      updateData.request_body = JSON.stringify(sanitized);
+    }
+
+    // Stringify JSON fields
+    if (updateData.changes && typeof updateData.changes === 'object') {
+      updateData.changes = JSON.stringify(updateData.changes);
+    }
+    if (updateData.response_data && typeof updateData.response_data === 'object') {
+      updateData.response_data = JSON.stringify(updateData.response_data);
+    }
+
+    await auditLogRepository.update(logId, updateData);
+
+    console.log('[UPDATE AUDIT LOG] Successfully updated audit log:', logId);
+
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`[AUDIT UPDATE]`, {
+        logId,
+        status: updateData.status,
+        message: updateData.message,
+      });
+    }
+  } catch (err) {
+    console.error('Failed to update audit log:', err);
+  }
 };
 
 export const getClientIp = (req) => {
