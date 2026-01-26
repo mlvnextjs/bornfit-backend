@@ -50,7 +50,7 @@ export const ptsessionBookingRepository = {
     });
   },
 
-  findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
+  findBySearchPaginated: async (search, { page = 1, limit = 10, status = null, bookingTimeWhere = null }) => {
       const skip = (page - 1) * limit;
       const where = {
         is_deleted: false,
@@ -68,6 +68,14 @@ export const ptsessionBookingRepository = {
           }
         ]
       };
+      // Add booking time filter if provided
+      if (bookingTimeWhere) {
+        where.booking_time = bookingTimeWhere;
+      }
+      // Add status filter if provided
+      if (status) {
+        where.status = status;
+      }
       const bookings = await prisma.pTSessionBooking.findMany({
         where,
         skip,
@@ -149,14 +157,21 @@ export const ptsessionBookingRepository = {
     });
   },
 
-  findAllPaginated: async ({ page = 1, limit = 10 }) => {
+  findAllPaginated: async ({ page = 1, limit = 10, status = null, bookingTimeWhere = null }) => {
     const skip = (page - 1) * limit;
+    const where = { deleted_at: null };
+    // Add booking time filter if provided
+    if (bookingTimeWhere) {
+      where.booking_time = bookingTimeWhere;
+    }
+    // Add status filter if provided
+    if (status) {
+      where.status = status;
+    }
     const bookings = await prisma.pTSessionBooking.findMany({
       skip,
       take: limit,
-      where: {
-        deleted_at: null,
-      },
+      where,
       include: {
         user_member: true,
         pt_session_plan: true,
@@ -169,7 +184,7 @@ export const ptsessionBookingRepository = {
       },
       orderBy: { booking_time: 'desc' }
     });
-    const total = await prisma.pTSessionBooking.count();
+    const total = await prisma.pTSessionBooking.count({ where });
     return {
       bookings,
       total,

@@ -90,11 +90,12 @@ export const personalTrainerSessionController = {
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 10;
       const search = req.query.search;
+      const status = req.query.status;
       let result;
       if (search) {
-        result = await personalTrainerSessionRepository.findBySearchPaginated(search, { page, limit });
+        result = await personalTrainerSessionRepository.findBySearchPaginated(search, { page, limit, status });
       } else {
-        result = await personalTrainerSessionRepository.findAllPaginated({ page, limit });
+        result = await personalTrainerSessionRepository.findAllPaginated({ page, limit, status });
       }
       if (result.sessions) {
        for (const session of result.sessions) {
@@ -121,7 +122,7 @@ export const personalTrainerSessionController = {
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id ? String(req.user?.id) : null,
-          request_body: { page, limit, search },
+          request_body: { page, limit, search, status },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
           message: `PT sessions fetched successfully with pagination${search ? ` and search term: ${search}` : ''}`,

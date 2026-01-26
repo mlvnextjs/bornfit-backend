@@ -66,7 +66,7 @@ export const personalTrainerSessionRepository = {
     });
   },
 
-  findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
+  findBySearchPaginated: async (search, { page = 1, limit = 10, status = null }) => {
     const skip = (page - 1) * limit;
     const where = {
       is_deleted: false,
@@ -77,6 +77,9 @@ export const personalTrainerSessionRepository = {
         { pt_session_plan: { name: { contains: search, mode: 'insensitive' } } }
       ]
     };
+    if (status) {
+      where.status = status;
+    }
     const sessions = await prisma.personalTrainerSession.findMany({
       where,
       skip,
@@ -150,14 +153,16 @@ export const personalTrainerSessionRepository = {
       });
   },
 
-  findAllPaginated: async ({ page = 1, limit = 10 }) => {
+  findAllPaginated: async ({page = 1, limit = 10, status = null }) => {
     const skip = (page - 1) * limit;
+    const where = { deleted_at: null }
+    if (status) {
+      where.status = status;
+    }
     const sessions = await prisma.personalTrainerSession.findMany({
       skip,
       take: limit,
-      where: {
-        deleted_at: null,
-      },
+      where,
       include: {
         pt_session_plan: true,
         user_member: true,
@@ -165,7 +170,7 @@ export const personalTrainerSessionRepository = {
       },
       orderBy: { created_at: 'desc' }
     });
-    const total = await prisma.personalTrainerSession.count();
+    const total = await prisma.personalTrainerSession.count({ where });
     return {
       sessions,
       total,

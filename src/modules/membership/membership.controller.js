@@ -22,7 +22,7 @@ const __dirname = path.dirname(__filename);
 export const membershipController = {    
   getAll: async (req, res) => {
     try {
-      const { page = 1, limit = 10, membership, role, search } = req.query;
+      const { page = 1, limit = 10, membership, role, search, status } = req.query;
       const memberships = await membershipRepository.findAll();
       // enrich memberships with user, membershipPlan, and schedules
       const now = new Date();
@@ -61,6 +61,9 @@ export const membershipController = {
       // Filter by user role jika ada query
       if (role) {
         enriched = enriched.filter(m => m.user && m.user.role === role);
+      }
+      if (status) {
+        enriched = enriched.filter(m => m.status && m.status.toLowerCase() === status.toLowerCase());
       }
       // Filter by search (user name, membership plan name, sales_type)
       if (search && search.trim() !== '') {

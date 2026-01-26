@@ -66,11 +66,83 @@ export const ptsessionBookingController = {
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 10;
       const search = req.query.search;
+      const bookingTimeFilter = req.query.bookingTimeFilter;
+      const status = req.query.status;
+
+      // Build booking time filter in controller
+      let bookingTimeWhere = null;
+      if (bookingTimeFilter && bookingTimeFilter !== 'all') {
+        const now = new Date();
+        // const jakartaOffset = 7 * 60 * 60 * 1000; // UTC+7
+        // const nowJakarta = new Date(now.getTime() + jakartaOffset);
+        const nowJakarta = new Date(now.getTime());
+        
+        if (bookingTimeFilter === 'today') {
+          // Start of today in Jakarta time (00:00:00)
+          const startOfDay = new Date(nowJakarta);
+          startOfDay.setHours(0, 0, 0, 0);
+          // const startOfDayUTC = new Date(startOfDay.getTime() - jakartaOffset);
+          const startOfDayUTC = new Date(startOfDay.getTime());
+          
+          // End of today in Jakarta time (23:59:59)
+          const endOfDay = new Date(nowJakarta);
+          endOfDay.setHours(23, 59, 59, 999);
+          // const endOfDayUTC = new Date(endOfDay.getTime() - jakartaOffset);
+          const endOfDayUTC = new Date(endOfDay.getTime());
+          
+          bookingTimeWhere = {
+            gte: startOfDayUTC,
+            lte: endOfDayUTC
+          };
+        } else if (bookingTimeFilter === 'this-week') {
+          // Start of week (Monday) in Jakarta time
+          const startOfWeek = new Date(nowJakarta);
+          const day = startOfWeek.getDay();
+          const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1);
+          startOfWeek.setDate(diff);
+          startOfWeek.setHours(0, 0, 0, 0);
+          // const startOfWeekUTC = new Date(startOfWeek.getTime() - jakartaOffset);
+          const startOfWeekUTC = new Date(startOfWeek.getTime());
+          
+          // End of week (Sunday) in Jakarta time
+          const endOfWeek = new Date(startOfWeek);
+          endOfWeek.setDate(startOfWeek.getDate() + 6);
+          endOfWeek.setHours(23, 59, 59, 999);
+          // const endOfWeekUTC = new Date(endOfWeek.getTime() - jakartaOffset);
+          const endOfWeekUTC = new Date(endOfWeek.getTime());
+          
+          bookingTimeWhere = {
+            gte: startOfWeekUTC,
+            lte: endOfWeekUTC
+          };
+        } else if (bookingTimeFilter === 'this-month') {
+          // Start of month in Jakarta time
+          const startOfMonth = new Date(nowJakarta);
+          startOfMonth.setDate(1);
+          startOfMonth.setHours(0, 0, 0, 0);
+          // const startOfMonthUTC = new Date(startOfMonth.getTime() - jakartaOffset);
+          const startOfMonthUTC = new Date(startOfMonth.getTime());
+          
+          // End of month in Jakarta time
+          const endOfMonth = new Date(nowJakarta);
+          endOfMonth.setMonth(endOfMonth.getMonth() + 1);
+          endOfMonth.setDate(0);
+          endOfMonth.setHours(23, 59, 59, 999);
+          // const endOfMonthUTC = new Date(endOfMonth.getTime() - jakartaOffset);
+          const endOfMonthUTC = new Date(endOfMonth.getTime());
+          
+          bookingTimeWhere = {
+            gte: startOfMonthUTC,
+            lte: endOfMonthUTC
+          };
+        }
+      }
+
       let result;
       if (search) {
-        result = await ptsessionBookingRepository.findBySearchPaginated(search, { page, limit });
+        result = await ptsessionBookingRepository.findBySearchPaginated(search, { page, limit, status, bookingTimeWhere });
       } else {
-        result = await ptsessionBookingRepository.findAllPaginated({ page, limit });
+        result = await ptsessionBookingRepository.findAllPaginated({ page, limit, status, bookingTimeWhere });
       }
       return await logAndRespond({
         res,
@@ -81,14 +153,14 @@ export const ptsessionBookingController = {
           action: 'fetch',
           entity: 'pt_session_booking',
           entity_id: null,
-          flag_name: `fetch PT session bookings paginated${search ? ` - search: ${search}` : ''}`,
+          flag_name: `fetch PT session bookings paginated${search ? ` - search: ${search}` : ''}${bookingTimeFilter ? ` - filter: ${bookingTimeFilter}` : ''}`,
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id ? String(req.user?.id) : null,
-          request_body: { page, limit, search },
+          request_body: { page, limit, search, bookingTimeFilter },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
-          message: `PT session bookings fetched successfully with pagination${search ? ` and search term: ${search}` : ''}`,
+          message: `PT session bookings fetched successfully with pagination${search ? ` and search term: ${search}` : ''}${bookingTimeFilter ? ` and time filter: ${bookingTimeFilter}` : ''}`,
         },
         statusCode: 200
       });
@@ -106,7 +178,7 @@ export const ptsessionBookingController = {
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id ? String(req.user?.id) : null,
-          request_body: { page: req.query.page, limit: req.query.limit, search: req.query.search },
+          request_body: { page: req.query.page, limit: req.query.limit, search: req.query.search, bookingTimeFilter: req.query.bookingTimeFilter },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
           message: `Failed to fetch paginated PT session bookings: ${err.message}`,
