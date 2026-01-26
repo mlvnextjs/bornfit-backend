@@ -56,19 +56,18 @@ export const classPurchaseRepository = {
 
   findAllPaginated: async ({ page = 1, limit = 10 }) => {
     const skip = (page - 1) * limit;
+    const where = { deleted_at: null }
     const purchases = await prisma.classPurchase.findMany({
       skip,
       take: limit,
-      where: {
-        deleted_at: null,
-      },
+      where,
       include: {
         user: true,
         class: true
       },
       orderBy: { created_at: 'desc' }
     });
-    const total = await prisma.classPurchase.count();
+    const total = await prisma.classPurchase.count({ where });
     return {
       purchases,
       total,

@@ -88,12 +88,14 @@ export const ptSessionPlanRepository = {
 
   findAllPaginated: async ({ page = 1, limit = 10 }) => {
     const skip = (page - 1) * limit;
+    const where = { is_deleted: false, deleted_at: null };
     const plans = await prisma.pTSessionPlan.findMany({
+      where,
       skip,
       take: limit,
       orderBy: { created_at: 'desc' }
     });
-    const total = await prisma.pTSessionPlan.count();
+    const total = await prisma.pTSessionPlan.count({ where });
     return {
       plans,
       total,

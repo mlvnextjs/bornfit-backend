@@ -69,12 +69,11 @@ export const classAttendanceRepository = {
 
 	findAllPaginated: async ({ page = 1, limit = 10 }) => {
 		const skip = (page - 1) * limit;
+		const where = { deleted_at: null }
 		const attendances = await prisma.classAttendance.findMany({
 			skip,
 			take: limit,
-			where: {
-				deleted_at: null,
-			},
+			where,
 			include: {
 				class: {
 					include: {
@@ -86,7 +85,7 @@ export const classAttendanceRepository = {
 			},
 			orderBy: { created_at: 'desc' }
 		});
-		const total = await prisma.classAttendance.count();
+		const total = await prisma.classAttendance.count({ where });
 		return {
 			attendances,
 			total,

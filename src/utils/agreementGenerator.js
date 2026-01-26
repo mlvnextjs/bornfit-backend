@@ -59,7 +59,7 @@ export async function generateAgreementPDF(transaction, membership, membershipPl
       doc.font(fontBold).fontSize(12).text('BORN FIT', headerTextX, yPosHeaderLeft);
       // doc.fontSize(8).text('LIFECOACH', headerTextX, yPos + 14);
       doc.font(fontRegular).fontSize(8).text('Jl Budi kemuliaan 1 No. 2, Jakarta pusat 10110', headerTextX, yPosHeaderLeft + 15);
-      doc.text('0857 8213 5542', headerTextX, yPosHeaderLeft + 25);
+      doc.text(`${process.env.ADMIN_PHONE || '6285782135542'}`, headerTextX, yPosHeaderLeft + 25);
       
       // 2. Judul Besar PERJANJIAN KEANGGOTAAN (Kanan Atas)
       doc.font(fontBold).fontSize(16).fillColor('#000000')
