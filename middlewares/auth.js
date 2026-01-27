@@ -18,3 +18,11 @@ export const authorizeAdmin = (req, res, next) => {
   }
   next();
 };
+
+// Admin or Finance middleware
+export const authorizeAdminOrFinance = (req, res, next) => {
+  if (req.user?.role !== 'admin' && req.user?.role !== 'finance') {
+    return res.status(403).json({ message: 'Access denied: admin or finance only' });
+  }
+  next();
+};

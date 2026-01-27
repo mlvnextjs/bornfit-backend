@@ -37,12 +37,12 @@ export const authController = {
         });
       }
 
-      // Only admin is allowed to login
-      if (user.role !== 'admin' && user.role !== 'opscan') {
+      // Only admin, opscan and finance are allowed to login
+      if (user.role !== 'admin' && user.role !== 'opscan' && user.role !== 'finance') {
         return await logAndRespond({
           res,
           success: false,
-          message: 'Only admin & opscan can login',
+          message: 'Only admin, opscan & finance can login',
           data: null,
           logParams: {
             action: 'login',
@@ -55,7 +55,7 @@ export const authController = {
             request_body: { email, latitude, longitude },
             ip_address: getClientIp(req),
             user_agent: getUserAgent(req),
-            message: `Login failed: User with role '${user.role}' is not authorized. Only admin & opscan can login`,
+            message: `Login failed: User with role '${user.role}' is not authorized. Only admin, opscan & finance can login`,
           },
           statusCode: 403
         });
