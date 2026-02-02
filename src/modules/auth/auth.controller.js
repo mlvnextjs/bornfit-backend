@@ -4,6 +4,12 @@ import { authRepository } from './auth.repository.js';
 import { cleanPrismaError } from '../../utils/apiResponse.js';
 import { getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 import { logAndRespond } from '../../utils/logAndRespond.js';
+import { 
+  isIPBlocked, 
+  isAccountLocked, 
+  recordFailedAttempt, 
+  resetFailedAttempts 
+} from '../../utils/bruteForceProtection.js';
 
 export const authController = {
   login: async (req, res) => {
@@ -11,15 +17,77 @@ export const authController = {
 
     try {
       const { email, password, latitude, longitude } = req.body;
+      const clientIP = getClientIp(req);
+
+      // 1. Cek apakah IP diblokir
+      const ipBlockStatus = await isIPBlocked(clientIP);
+      if (ipBlockStatus.blocked) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: `Your IP has been temporarily blocked due to too many failed login attempts. Please try again in ${ipBlockStatus.remainingTime} minutes.`,
+          data: { 
+            remainingTime: ipBlockStatus.remainingTime,
+            attempts: ipBlockStatus.attempts 
+          },
+          logParams: {
+            action: 'login',
+            entity: 'user',
+            entity_id: null,
+            flag_name: 'login blocked - IP blocked',
+            user_name: email,
+            user_email: email,
+            user_id: null,
+            request_body: { email, latitude, longitude },
+            ip_address: clientIP,
+            user_agent: getUserAgent(req),
+            message: `Login attempt from blocked IP: ${clientIP}`,
+          },
+          statusCode: 429
+        });
+      }
+
+      // 2. Cek apakah akun dikunci
+      const accountLockStatus = await isAccountLocked(email);
+      if (accountLockStatus.locked) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: `This account has been temporarily locked due to too many failed login attempts. Please try again in ${accountLockStatus.remainingTime} minutes.`,
+          data: { 
+            remainingTime: accountLockStatus.remainingTime,
+            attempts: accountLockStatus.attempts 
+          },
+          logParams: {
+            action: 'login',
+            entity: 'user',
+            entity_id: null,
+            flag_name: 'login blocked - account locked',
+            user_name: email,
+            user_email: email,
+            user_id: null,
+            request_body: { email, latitude, longitude },
+            ip_address: clientIP,
+            user_agent: getUserAgent(req),
+            message: `Login attempt to locked account: ${email}`,
+          },
+          statusCode: 429
+        });
+      }
 
       // Check user by email
       const user = await authRepository.findByEmail(email);
       if (!user) {
+        // Catat percobaan gagal
+        const attemptInfo = await recordFailedAttempt(email, clientIP);
+        
         return await logAndRespond({
           res,
           success: false,
           message: 'User not found',
-          data: null,
+          data: { 
+            remainingAttempts: attemptInfo.remainingAttempts > 0 ? attemptInfo.remainingAttempts : 0
+          },
           logParams: {
             action: 'login',
             entity: 'user',
@@ -29,16 +97,16 @@ export const authController = {
             user_email: email,
             user_id: null,
             request_body: { email, latitude, longitude },
-            ip_address: getClientIp(req),
+            ip_address: clientIP,
             user_agent: getUserAgent(req),
-            message: 'Login failed: User not found',
+            message: `Login failed: User not found. Attempts: ${attemptInfo.emailAttempts}/${5}`,
           },
           statusCode: 404
         });
       }
 
       // Only admin, opscan and finance are allowed to login
-      if (user.role !== 'admin' && user.role !== 'opscan' && user.role !== 'finance') {
+      if (user.role !== 'admin' && user.role !== 'opscan' && user.role !== 'finance' && user.role !== 'trainer' && user.role != 'instructor' && user.role !== 'member') {
         return await logAndRespond({
           res,
           success: false,
@@ -64,11 +132,16 @@ export const authController = {
       // Verify password
       const isMatch = await bcrypt.compare(password, user.password);
       if (!isMatch) {
+        // Catat percobaan gagal
+        const attemptInfo = await recordFailedAttempt(email, clientIP);
+        
         return await logAndRespond({
           res,
           success: false,
           message: 'Incorrect password',
-          data: null,
+          data: { 
+            remainingAttempts: attemptInfo.remainingAttempts > 0 ? attemptInfo.remainingAttempts : 0
+          },
           logParams: {
             action: 'login',
             entity: 'user',
@@ -78,9 +151,9 @@ export const authController = {
             user_email: user.email,
             user_id: String(user.id),
             request_body: { email, latitude, longitude },
-            ip_address: getClientIp(req),
+            ip_address: clientIP,
             user_agent: getUserAgent(req),
-            message: 'Login failed: Incorrect password',
+            message: `Login failed: Incorrect password. Attempts: ${attemptInfo.emailAttempts}/${5}`,
           },
           statusCode: 401
         });
@@ -98,6 +171,9 @@ export const authController = {
       if (latitude && longitude) {
         updatedUser = await authRepository.updateLocation(user.id, latitude, longitude);
       }
+
+      // Reset failed attempts setelah login berhasil
+      await resetFailedAttempts(email, clientIP);
 
       const processingTime = Date.now() - startTime;
 
@@ -127,7 +203,7 @@ export const authController = {
           user_email: user.email,
           user_id: String(user.id),
           request_body: { email, latitude, longitude },
-          ip_address: getClientIp(req),
+          ip_address: clientIP,
           user_agent: getUserAgent(req),
           message: `User ${user.name} logged in successfully in ${processingTime}ms`,
           response_data: resp,
@@ -136,6 +212,8 @@ export const authController = {
       });
     } catch (err) {
       const processingTime = Date.now() - startTime;
+      const clientIP = getClientIp(req);
+      const { email } = req.body;
       
       return await logAndRespond({
         res,
@@ -151,7 +229,7 @@ export const authController = {
           user_email: email,
           user_id: null,
           request_body: { email, latitude, longitude },
-          ip_address: getClientIp(req),
+          ip_address: clientIP,
           user_agent: getUserAgent(req),
           message: `Login failed after ${processingTime}ms: ${err}`,
           error_stack: err.stack,

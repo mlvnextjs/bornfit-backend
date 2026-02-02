@@ -27,6 +27,7 @@ import transactionRoutes from '../modules/transaction/transaction.route.js';
 import staffScheduleRoutes from '../modules/staffschedule/staffschedule.route.js';
 import auditLogRoutes from '../modules/auditlog/auditlog.route.js';
 import webhookRoutes from './webhook.route.js';
+import securityRoutes from '../modules/security/security.route.js';
 
 // import userV1Routes from '../modules/v1/user_v1/user.route.js';
 // import membershipV1Routes from '../modules/v1/membership_v1/membership.route.js';
@@ -76,6 +77,7 @@ router.use('/reports', reportRoutes);
 router.use('/transactions', transactionRoutes);
 router.use('/staff-schedules', staffScheduleRoutes);
 router.use('/audit-logs', auditLogRoutes);
+router.use('/security', securityRoutes);
 
 router.use('/webhook', webhookRoutes);
 
