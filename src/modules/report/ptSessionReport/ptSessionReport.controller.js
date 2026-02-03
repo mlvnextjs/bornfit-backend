@@ -203,25 +203,33 @@ export const ptSessionReportController = {
         });
       }
 
-      const csvData = bookings.map(b => ({
-        booking_id: b.id,
-        member_name: b.user_member.name,
-        member_email: b.user_member.email,
-        member_phone: b.user_member.phone,
-        member_qr: b.user_member.qr_code,
-        trainer_name: b.personal_trainer_session.user_pt.name,
-        trainer_email: b.personal_trainer_session.user_pt.email,
-        trainer_qr: b.personal_trainer_session.user_pt.qr_code,
-        plan_name: b.pt_session_plan.name,
-        plan_price: b.pt_session_plan.price,
-        max_sessions: b.pt_session_plan.max_session,
-        minutes_per_session: b.pt_session_plan.minutes_per_session,
-        booking_time: formatToWIB(b.booking_time),
-        status: b.status,
-        created_at: formatToWIB(b.created_at)
-      }));
+      const csvData = bookings.map(b => {
+        const maxSessions = b.pt_session_plan.max_session;
+        const remainingSessions = b.personal_trainer_session.remaining_session || 0;
+        const currentSession = maxSessions - remainingSessions;
+        const remainingDisplay = `="${currentSession}/${maxSessions}"`;
 
-      const fields = ['booking_id', 'member_name', 'member_email', 'member_phone', 'member_qr', 'trainer_name', 'trainer_email', 'trainer_qr', 'plan_name', 'plan_price', 'max_sessions', 'minutes_per_session', 'booking_time', 'status', 'created_at'];
+        return {
+          booking_id: b.id,
+          member_name: b.user_member.name,
+          member_email: b.user_member.email,
+          member_phone: b.user_member.phone,
+          member_qr: b.user_member.qr_code,
+          trainer_name: b.personal_trainer_session.user_pt.name,
+          trainer_email: b.personal_trainer_session.user_pt.email,
+          trainer_qr: b.personal_trainer_session.user_pt.qr_code,
+          plan_name: b.pt_session_plan.name,
+          plan_price: b.pt_session_plan.price,
+          max_sessions: b.pt_session_plan.max_session,
+          minutes_per_session: b.pt_session_plan.minutes_per_session,
+          remaining: remainingDisplay,
+          booking_time: formatToWIB(b.booking_time),
+          status: b.status,
+          created_at: formatToWIB(b.created_at)
+        };
+      });
+
+      const fields = ['booking_id', 'member_name', 'member_email', 'member_phone', 'member_qr', 'trainer_name', 'trainer_email', 'trainer_qr', 'plan_name', 'plan_price', 'max_sessions', 'minutes_per_session', 'remaining', 'booking_time', 'status', 'created_at'];
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
@@ -311,23 +319,31 @@ export const ptSessionReportController = {
         });
       }
 
-      const excelData = bookings.map(b => ({
-        'Booking ID': b.id,
-        'Member Name': b.user_member.name,
-        'Member Email': b.user_member.email,
-        'Member Phone': b.user_member.phone,
-        'Member QR': b.user_member.qr_code,
-        'Trainer Name': b.personal_trainer_session.user_pt.name,
-        'Trainer Email': b.personal_trainer_session.user_pt.email,
-        'Trainer QR': b.personal_trainer_session.user_pt.qr_code,
-        'Plan Name': b.pt_session_plan.name,
-        'Plan Price': b.pt_session_plan.price,
-        'Max Sessions': b.pt_session_plan.max_session,
-        'Minutes Per Session': b.pt_session_plan.minutes_per_session,
-        'Booking Time': formatToWIB(b.booking_time),
-        'Status': b.status,
-        'Created At': formatToWIB(b.created_at)
-      }));
+      const excelData = bookings.map(b => {
+        const maxSessions = b.pt_session_plan.max_session;
+        const remainingSessions = b.personal_trainer_session.remaining_session || 0;
+        const currentSession = maxSessions - remainingSessions;
+        const remainingDisplay = `${currentSession}/${maxSessions}`;
+
+        return {
+          'Booking ID': b.id,
+          'Member Name': b.user_member.name,
+          'Member Email': b.user_member.email,
+          'Member Phone': b.user_member.phone,
+          'Member QR': b.user_member.qr_code,
+          'Trainer Name': b.personal_trainer_session.user_pt.name,
+          'Trainer Email': b.personal_trainer_session.user_pt.email,
+          'Trainer QR': b.personal_trainer_session.user_pt.qr_code,
+          'Plan Name': b.pt_session_plan.name,
+          'Plan Price': b.pt_session_plan.price,
+          'Max Sessions': b.pt_session_plan.max_session,
+          'Minutes Per Session': b.pt_session_plan.minutes_per_session,
+          'Remaining': remainingDisplay,
+          'Booking Time': formatToWIB(b.booking_time),
+          'Status': b.status,
+          'Created At': formatToWIB(b.created_at)
+        };
+      });
 
       const worksheet = XLSX.utils.json_to_sheet(excelData);
       const workbook = XLSX.utils.book_new();

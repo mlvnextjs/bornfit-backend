@@ -132,7 +132,7 @@ export const ptSessionReportRepository = {
       };
     }
 
-    const attendance = await prisma.checkinPTSession.findMany({
+    const attendance = await prisma.checkin.findMany({
       where,
       include: {
         user: {

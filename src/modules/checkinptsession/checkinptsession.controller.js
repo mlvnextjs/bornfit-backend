@@ -4,6 +4,7 @@ import prisma from '../../config/database.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import { getClientIp, getUserAgent, logError, logSuccess } from '../../utils/auditLogger.js';
 import { logAndRespond } from '../../utils/logAndRespond.js';
+import { validate as isValidUUID } from 'uuid';
 
 export const checkinPTSessionController = {
   getAllCheckinPTSessions: async (req, res) => {
@@ -209,6 +210,29 @@ export const checkinPTSessionController = {
           statusCode: 400
         });
       };
+
+      if (!isValidUUID(qr_code)) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'The QR Code format is invalid',
+          data: null,
+          logParams: {
+            action: 'checkin',
+            entity: 'checkin',
+            entity_id: req.params.id,
+            flag_name: 'checkin - qr_code invalid format',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: req.params,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Checkin Failed - The QR Code format is invalid`,
+          },
+          statusCode: 400
+        });
+      }
 
       // Cek member berdasarkan qr_code
       const user = await prisma.user.findUnique({ 
