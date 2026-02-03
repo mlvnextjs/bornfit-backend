@@ -213,7 +213,7 @@ export const classController = {
 			data.updated_at = nowWib;
 			
 			let planName = '';
-			let ptName = '';
+			let instructorOrTrainerName = '';
 			let minutes_per_session = 0;
 			
 			if (data.event_plan_id) {
@@ -223,8 +223,11 @@ export const classController = {
 			}
 			
 			if (data.instructor_id) {
-				const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.instructor_id));
-				ptName = pt?.name || '';
+				const instructor = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.instructor_id));
+				instructorOrTrainerName = instructor?.name || '';
+			} else if (data.trainer_id) {
+				const trainer = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.trainer_id));
+				instructorOrTrainerName = trainer?.name || '';
 			}
 
 			// Handle recurring vs single class
@@ -259,7 +262,7 @@ export const classController = {
 				data.class_date = new Date(data.valid_from);
 
 				// Name for recurring class
-				data.name = `${planName} - ${ptName} (Recurring)`;
+				data.name = `${planName} - ${instructorOrTrainerName} (Recurring)`;
 			} else {
 				// Single class: calculate end_time
 				if (data.start_time && minutes_per_session > 0) {
@@ -275,7 +278,7 @@ export const classController = {
 				data.end_time = add7HoursToISO(data.end_time);
 				data.class_date = add7HoursToISO(data.class_date);
 				
-				data.name = `${planName} - ${ptName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
+				data.name = `${planName} - ${instructorOrTrainerName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
 			}
 
 			const createData = {
@@ -362,7 +365,7 @@ export const classController = {
 			const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
 			
 			let planName = '';
-			let ptName = '';
+			let instructorOrTrainerName = '';
 			let minutes_per_session = 0;
 			
 			if (data.event_plan_id) {
@@ -372,8 +375,11 @@ export const classController = {
 			}
 			
 			if (data.instructor_id) {
-				const pt = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.instructor_id));
-				ptName = pt?.name || '';
+				const instructor = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.instructor_id));
+				instructorOrTrainerName = instructor?.name || '';
+			} else if (data.trainer_id) {
+				const trainer = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(data.trainer_id));
+				instructorOrTrainerName = trainer?.name || '';
 			}
 
 			// Handle recurring vs single class
@@ -408,7 +414,7 @@ export const classController = {
 				data.class_date = new Date(data.valid_from);
 				
 				// Name for recurring class
-				data.name = `${planName} - ${ptName} (Recurring)`;
+				data.name = `${planName} - ${instructorOrTrainerName} (Recurring)`;
 			} else {
 				// Single class: calculate end_time
 				if (data.start_time && minutes_per_session > 0) {
@@ -419,7 +425,7 @@ export const classController = {
 				const minus7Hours = (date) => new Date(date.getTime() - 7 * 60 * 60 * 1000);
 				const start_time_minus7 = minus7Hours(new Date(data.start_time));
 				const end_time_minus7 = minus7Hours(new Date(data.end_time));
-				data.name = `${planName} - ${ptName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
+				data.name = `${planName} - ${instructorOrTrainerName} (${formatTanggalWaktu(start_time_minus7)} - ${formatTanggalWaktu(end_time_minus7)})`;
 			}
 			
 			const updated = await classRepository.update(req.params.id, data);

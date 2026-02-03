@@ -160,10 +160,12 @@ export const classPurchaseController = {
       
       const newPurchase = await classPurchaseRepository.create(purchaseData);
       
+      // Get full user data for use in invoice and logging
+      const purchaseUser = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(user_id));
+      
       // Auto-generate Invoice and send via email
       try {
-        // Get full user, class, and event plan data
-        const purchaseUser = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(user_id));
+        // Get class and event plan data
         const classData = await import('../class/class.repository.js').then(mod => mod.classRepository.findById(class_id));
         const eventPlan = classData?.event_plan_id ? await import('../eventplan/eventplan.repository.js').then(mod => mod.eventPlanRepository.findById(classData.event_plan_id)) : null;
         
@@ -263,7 +265,6 @@ export const classPurchaseController = {
         // Don't fail the class purchase creation if email fails
       }
       
-      const purchaseUser = await import('../user/user.repository.js').then(mod => mod.userRepository.findById(user_id));
       return await logAndRespond({
         res,
         success: true,

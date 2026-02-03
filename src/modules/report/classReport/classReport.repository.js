@@ -145,6 +145,13 @@ export const classReportRepository = {
                 name: true,
                 email: true
               }
+            },
+            trainer: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
             }
           }
         },

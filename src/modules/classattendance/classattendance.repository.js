@@ -10,7 +10,8 @@ export const classAttendanceRepository = {
 				class: {
 					include: {
 						event_plan: true,
-						instructor: true
+						instructor: true,
+						trainer: true
 					}
 				},
 				member: true
@@ -31,7 +32,8 @@ export const classAttendanceRepository = {
 				class: {
 					include: {
 						event_plan: true,
-						instructor: true
+						instructor: true,
+						trainer: true
 					}
 				},
 				member: true
@@ -47,7 +49,8 @@ export const classAttendanceRepository = {
 				class: {
 					include: {
 						event_plan: true,
-						instructor: true
+						instructor: true,
+						trainer: true
 					}
 				},
 				member: true
@@ -78,7 +81,8 @@ export const classAttendanceRepository = {
 				class: {
 					include: {
 						event_plan: true,
-						instructor: true
+						instructor: true,
+						trainer: true
 					}
 				},
 				member: true
@@ -106,6 +110,7 @@ export const classAttendanceRepository = {
           { class: { name: { contains: search, mode: 'insensitive' } } },
           { class: { event_plan: { name: { contains: search, mode: 'insensitive' } } } },
           { class: { instructor: { name: { contains: search, mode: 'insensitive' } } } },
+          { class: { trainer: { name: { contains: search, mode: 'insensitive' } } } },
         ]
       };
       const attendances = await prisma.classAttendance.findMany({
@@ -116,7 +121,8 @@ export const classAttendanceRepository = {
 			class: {
 				include: {
 					event_plan: true,
-					instructor: true
+					instructor: true,
+					trainer: true
 				}
 			},
 			member: true

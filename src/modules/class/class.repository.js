@@ -7,6 +7,7 @@ const generateRecurringClasses = async (parentData) => {
 	const {
 		event_plan_id,
 		instructor_id,
+		trainer_id,
 		name,
 		class_type,
 		notes,
@@ -64,9 +65,8 @@ const generateRecurringClasses = async (parentData) => {
 			endTime.setHours(endTime.getHours() + 7); // <-- Tambah 7
 
 			if (event === "create") {
-				classInstances.push({
+				const classInstance = {
 					event_plan_id,
-					instructor_id,
 					name,
 					class_date: startTime,
 					start_time: startTime,
@@ -80,12 +80,14 @@ const generateRecurringClasses = async (parentData) => {
 					created_by,
 					updated_at,
 					updated_by,
-				});
+				};
+				if (instructor_id) classInstance.instructor_id = instructor_id;
+				if (trainer_id) classInstance.trainer_id = trainer_id;
+				classInstances.push(classInstance);
 			}
 			if (event === "update") {
-				classInstances.push({
+				const classInstance = {
 					event_plan_id,
-					instructor_id,
 					name,
 					class_date: startTime,
 					start_time: startTime,
@@ -99,7 +101,10 @@ const generateRecurringClasses = async (parentData) => {
 					created_by,
 					updated_at,
 					updated_by,
-				});
+				};
+				if (instructor_id) classInstance.instructor_id = instructor_id;
+				if (trainer_id) classInstance.trainer_id = trainer_id;
+				classInstances.push(classInstance);
 			}
 		}
 
@@ -168,6 +173,7 @@ export const classRepository = {
 			include: {
 				event_plan: true,
 				instructor: true,
+				trainer: true,
 				attendances: true
 			},
 			orderBy: { created_at: 'desc' }
@@ -190,6 +196,7 @@ export const classRepository = {
 			include: {
 				event_plan: true,
 				instructor: true,
+				trainer: true,
 				attendances: true
 			},
 			orderBy: { created_at: 'desc' }
@@ -208,6 +215,7 @@ export const classRepository = {
 			include: {
 				event_plan: true,
 				instructor: true,
+				trainer: true,
 				attendances: true
 			},
 			orderBy: { created_at: 'desc' }
@@ -220,6 +228,7 @@ export const classRepository = {
 			include: {
 				event_plan: true,
 				instructor: true,
+				trainer: true,
 				attendances: true
 			}
 		});
@@ -342,19 +351,26 @@ export const classRepository = {
 
 				if (matchingChild) {
 					// Update existing child class
+					const updateData = {
+						event_plan_id: newClass.event_plan_id,
+						name: newClass.name,
+						start_time: newClass.start_time,
+						end_time: newClass.end_time,
+						class_type: newClass.class_type,
+						notes: newClass.notes,
+						updated_at: newClass.updated_at,
+						updated_by: newClass.updated_by,
+					};
+					if (newClass.instructor_id) {
+						updateData.instructor_id = newClass.instructor_id;
+						updateData.trainer_id = null; // Clear trainer if instructor is set
+					} else if (newClass.trainer_id) {
+						updateData.trainer_id = newClass.trainer_id;
+						updateData.instructor_id = null; // Clear instructor if trainer is set
+					}
 					await prisma.class.update({
 						where: { id: matchingChild.id },
-						data: {
-							event_plan_id: newClass.event_plan_id,
-							instructor_id: newClass.instructor_id,
-							name: newClass.name,
-							start_time: newClass.start_time,
-							end_time: newClass.end_time,
-							class_type: newClass.class_type,
-							notes: newClass.notes,
-							updated_at: newClass.updated_at,
-							updated_by: newClass.updated_by,
-						}
+						data: updateData
 					}); // console.log(`Updated existing child class ID ${matchingChild.id}`);
 				} else {
 					// Create new child class (doesn't exist yet)
@@ -441,6 +457,7 @@ export const classRepository = {
 			include: {
 				event_plan: true,
 				instructor: true,
+				trainer: true,
 				attendances: true
 			},
 			orderBy
@@ -498,6 +515,15 @@ export const classRepository = {
 						role: true,
 					},
 				},
+				trainer: {
+					select: {
+						id: true,
+						name: true,
+						email: true,
+						photo: true,
+						role: true,
+					},
+				},
 				attendances: {
 					where: {
 						status: {
@@ -540,6 +566,15 @@ export const classRepository = {
 			include: {
 				event_plan: true,
 				instructor: {
+					select: {
+						id: true,
+						name: true,
+						email: true,
+						photo: true,
+						role: true,
+					},
+				},
+				trainer: {
 					select: {
 						id: true,
 						name: true,
@@ -645,8 +680,7 @@ export const classRepository = {
 			take: limit,
 			include: {
 				event_plan: true,
-				instructor: true,
-				attendances: true
+				instructor: true,				trainer: true,				attendances: true
 			},
 			orderBy: { created_at: 'desc' }
 		});
@@ -710,6 +744,7 @@ export const classRepository = {
 			include: {
 				event_plan: true,
 				instructor: true,
+				trainer: true,
 				attendances: true
 			},
 			orderBy: { created_at: 'desc' }

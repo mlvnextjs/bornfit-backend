@@ -25,7 +25,13 @@ export const userController = {
       }
       
       if (role) {
-        where.role = role;
+        // Support multiple roles separated by comma (e.g., role=instructor,trainer)
+        const roles = role.split(',').map(r => r.trim());
+        if (roles.length > 1) {
+          where.role = { in: roles };
+        } else {
+          where.role = role;
+        }
       }
       
       if (exclude_role) {

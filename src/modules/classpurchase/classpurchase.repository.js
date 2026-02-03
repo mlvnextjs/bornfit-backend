@@ -17,7 +17,13 @@ export const classPurchaseRepository = {
         take: limit,
         include: {
           user: true,
-          class: true
+          class: {
+            include: {
+              event_plan: true,
+              instructor: true,
+              trainer: true
+            }
+          }
         },
         orderBy: { created_at: 'desc' }
       });
@@ -38,7 +44,13 @@ export const classPurchaseRepository = {
       },
       include: {
         user: true,
-        class: true
+        class: {
+          include: {
+            event_plan: true,
+            instructor: true,
+            trainer: true
+          }
+        }
       },
       orderBy: { created_at: 'desc' }
     });
@@ -49,7 +61,13 @@ export const classPurchaseRepository = {
       where: { id: Number(id), deleted_at: null },
       include: {
         user: true,
-        class: true
+        class: {
+          include: {
+            event_plan: true,
+            instructor: true,
+            trainer: true
+          }
+        }
       }
     });
   },
@@ -63,7 +81,13 @@ export const classPurchaseRepository = {
       where,
       include: {
         user: true,
-        class: true
+        class: {
+          include: {
+            event_plan: true,
+            instructor: true,
+            trainer: true
+          }
+        }
       },
       orderBy: { created_at: 'desc' }
     });

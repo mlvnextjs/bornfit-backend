@@ -13,7 +13,7 @@ model User {
   email                   String?
   password                String?
   phone                   String?
-  role                    String   // enum: member, admin, pt, staff
+  role                    String   // enum: member, admin, pt, staff, opscan, trainer, instructor, finance
   date_of_birth           DateTime?
   nik_passport            String?
   emergency_contact_name  String?
@@ -41,7 +41,8 @@ model User {
   ptsessionBookings PTSessionBooking[] @relation("UserMember")
   checkinPTSessions CheckinPTSession[]
 
-  classes Class[]
+  classesAsInstructor Class[] @relation("ClassInstructor")
+  classesAsTrainer Class[] @relation("ClassTrainer")
 
   classAttendances ClassAttendance[]
   classPurchases ClassPurchase[]
@@ -285,7 +286,8 @@ model EventPlan {
 model Class {
   id                      Int      @id @default(autoincrement())
   event_plan_id           Int
-  instructor_id           Int
+  instructor_id           Int?
+  trainer_id              Int?
   name                    String?
   class_date              DateTime
   start_time              DateTime
@@ -307,7 +309,8 @@ model Class {
   updated_at              DateTime @default(now())
   updated_by              String?
   event_plan              EventPlan @relation(fields: [event_plan_id], references: [id])
-  instructor              User      @relation(fields: [instructor_id], references: [id])
+  instructor              User?     @relation("ClassInstructor", fields: [instructor_id], references: [id])
+  trainer                 User?     @relation("ClassTrainer", fields: [trainer_id], references: [id])
   attendances             ClassAttendance[]
   classPurchases          ClassPurchase[]
   @@map("class")
