@@ -205,8 +205,16 @@ export const ptSessionReportController = {
 
       const csvData = bookings.map(b => {
         const maxSessions = b.pt_session_plan.max_session;
-        const remainingSessions = b.personal_trainer_session.remaining_session || 0;
-        const currentSession = maxSessions - remainingSessions;
+        // Get all bookings for this member in this PT session, sorted by booking time
+        const memberBookings = bookings
+          .filter(booking => 
+            booking.personal_trainer_session.id === b.personal_trainer_session.id &&
+            booking.user_member.id === b.user_member.id
+          )
+          .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+        
+        // Find the position of current booking (1-based index)
+        const currentSession = memberBookings.findIndex(booking => booking.id === b.id) + 1;
         const remainingDisplay = `="${currentSession}/${maxSessions}"`;
 
         return {
@@ -321,8 +329,16 @@ export const ptSessionReportController = {
 
       const excelData = bookings.map(b => {
         const maxSessions = b.pt_session_plan.max_session;
-        const remainingSessions = b.personal_trainer_session.remaining_session || 0;
-        const currentSession = maxSessions - remainingSessions;
+        // Get all bookings for this member in this PT session, sorted by booking time
+        const memberBookings = bookings
+          .filter(booking => 
+            booking.personal_trainer_session.id === b.personal_trainer_session.id &&
+            booking.user_member.id === b.user_member.id
+          )
+          .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+        
+        // Find the position of current booking (1-based index)
+        const currentSession = memberBookings.findIndex(booking => booking.id === b.id) + 1;
         const remainingDisplay = `${currentSession}/${maxSessions}`;
 
         return {
