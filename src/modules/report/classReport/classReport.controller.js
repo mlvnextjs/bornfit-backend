@@ -27,6 +27,9 @@ export const classReportController = {
         const cancelledCount = c.attendances.filter(a => a.status === 'cancelled').length;
         const totalRevenue = c.classPurchases.reduce((sum, p) => sum + p.price, 0);
 
+        const instructorOrTrainer = c.instructor || c.trainer;
+        const instructorOrTrainerRole = c.instructor ? 'Instructor' : 'Trainer';
+
         return {
           id: c.id,
           class_id: c.id,
@@ -34,8 +37,9 @@ export const classReportController = {
           event_plan_name: c.event_plan.name,
           access_type: c.event_plan.access_type,
           max_visitor: c.event_plan.max_visitor,
-          instructor_name: c.instructor.name,
-          instructor_email: c.instructor.email,
+          instructor_name: instructorOrTrainer.name,
+          instructor_email: instructorOrTrainer.email,
+          instructor_role: instructorOrTrainerRole,
           class_date: c.class_date,
           start_time: c.start_time,
           end_time: c.end_time,
@@ -59,6 +63,7 @@ export const classReportController = {
           (item.event_plan_name && item.event_plan_name.toLowerCase().includes(searchLower)) ||
           (item.instructor_name && item.instructor_name.toLowerCase().includes(searchLower)) ||
           (item.instructor_email && item.instructor_email.toLowerCase().includes(searchLower)) ||
+          (item.instructor_role && item.instructor_role.toLowerCase().includes(searchLower)) ||
           (item.class_type && item.class_type.toLowerCase().includes(searchLower))
         );
       }
@@ -217,6 +222,8 @@ export const classReportController = {
         const bookedCount = c.attendances.filter(a => a.status === 'booked').length;
         const cancelledCount = c.attendances.filter(a => a.status === 'cancelled').length;
         const totalRevenue = c.classPurchases.reduce((sum, p) => sum + p.price, 0);
+        const instructorOrTrainer = c.instructor || c.trainer;
+        const instructorOrTrainerRole = c.instructor ? 'Instructor' : 'Trainer';
 
         return {
           class_id: c.id,
@@ -224,8 +231,9 @@ export const classReportController = {
           event_plan_name: c.event_plan.name,
           access_type: c.event_plan.access_type,
           max_visitor: c.event_plan.max_visitor,
-          instructor_name: c.instructor.name,
-          instructor_email: c.instructor.email,
+          instructor_name: instructorOrTrainer.name,
+          instructor_email: instructorOrTrainer.email,
+          instructor_role: instructorOrTrainerRole,
           class_date: formatToWIB(c.class_date),
           start_time: formatToWIB(c.start_time),
           end_time: formatToWIB(c.end_time),
@@ -241,7 +249,7 @@ export const classReportController = {
         };
       });
 
-      const fields = ['class_id', 'class_name', 'event_plan_name', 'access_type', 'max_visitor', 'instructor_name', 'instructor_email', 'class_date', 'start_time', 'end_time', 'class_type', 'total_attendances', 'checked_in', 'booked', 'cancelled', 'total_purchases', 'purchase_revenue', 'total_manual_checkin', 'notes'];
+      const fields = ['class_id', 'class_name', 'event_plan_name', 'access_type', 'max_visitor', 'instructor_name', 'instructor_email', 'instructor_role', 'class_date', 'start_time', 'end_time', 'class_type', 'total_attendances', 'checked_in', 'booked', 'cancelled', 'total_purchases', 'purchase_revenue', 'total_manual_checkin', 'notes'];
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
@@ -335,6 +343,8 @@ export const classReportController = {
         const bookedCount = c.attendances.filter(a => a.status === 'booked').length;
         const cancelledCount = c.attendances.filter(a => a.status === 'cancelled').length;
         const totalRevenue = c.classPurchases.reduce((sum, p) => sum + p.price, 0);
+        const instructorOrTrainer = c.instructor || c.trainer;
+        const instructorOrTrainerRole = c.instructor ? 'Instructor' : 'Trainer';
 
         return {
           'Class ID': c.id,
@@ -342,8 +352,9 @@ export const classReportController = {
           'Event Plan': c.event_plan.name,
           'Access Type': c.event_plan.access_type,
           'Max Visitor': c.event_plan.max_visitor,
-          'Instructor': c.instructor.name,
-          'Instructor Email': c.instructor.email,
+          'Instructor / Trainer': instructorOrTrainer.name,
+          'Email': instructorOrTrainer.email,
+          'Role': instructorOrTrainerRole,
           'Class Date': formatToWIB(c.class_date),
           'Start Time': formatToWIB(c.start_time),
           'End Time': formatToWIB(c.end_time),
@@ -427,25 +438,31 @@ export const classReportController = {
         status
       });
 
-      const csvData = attendance.map(a => ({
-        attendance_id: a.id,
-        member_name: a.member.name,
-        member_email: a.member.email,
-        member_phone: a.member.phone,
-        member_qr: a.member.qr_code,
-        class_name: a.class.name,
-        event_plan: a.class.event_plan.name,
-        access_type: a.class.event_plan.access_type,
-        instructor_name: a.class.instructor.name,
-        instructor_email: a.class.instructor.email,
+      const csvData = attendance.map(a => {
+        const instructorOrTrainer = a.class.instructor || a.class.trainer;
+        const instructorOrTrainerRole = a.class.instructor ? 'Instructor' : 'Trainer';
+        
+        return {
+          attendance_id: a.id,
+          member_name: a.member.name,
+          member_email: a.member.email,
+          member_phone: a.member.phone,
+          member_qr: a.member.qr_code,
+          class_name: a.class.name,
+          event_plan: a.class.event_plan.name,
+          access_type: a.class.event_plan.access_type,
+          instructor_name: instructorOrTrainer.name,
+          instructor_email: instructorOrTrainer.email,
+          instructor_role: instructorOrTrainerRole,
         class_date: formatToWIB(a.class.class_date),
         start_time: formatToWIB(a.class.start_time),
         status: a.status,
         checked_in_at: formatToWIB(a.checked_in_at),
         created_at: formatToWIB(a.created_at)
-      }));
+        };
+      });
 
-      const fields = ['attendance_id', 'member_name', 'member_email', 'member_phone', 'member_qr', 'class_name', 'event_plan', 'access_type', 'instructor_name', 'instructor_email', 'class_date', 'start_time', 'status', 'checked_in_at', 'created_at'];
+      const fields = ['attendance_id', 'member_name', 'member_email', 'member_phone', 'member_qr', 'class_name', 'event_plan', 'access_type', 'instructor_name', 'instructor_email', 'instructor_role', 'class_date', 'start_time', 'status', 'checked_in_at', 'created_at'];
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
@@ -512,23 +529,29 @@ export const classReportController = {
         status
       });
 
-      const excelData = attendance.map(a => ({
-        'Attendance ID': a.id,
-        'Member Name': a.member.name,
-        'Member Email': a.member.email,
-        'Member Phone': a.member.phone,
-        'Member QR': a.member.qr_code,
-        'Class Name': a.class.name,
-        'Event Plan': a.class.event_plan.name,
-        'Access Type': a.class.event_plan.access_type,
-        'Instructor': a.class.instructor.name,
-        'Instructor Email': a.class.instructor.email,
+      const excelData = attendance.map(a => {
+        const instructorOrTrainer = a.class.instructor || a.class.trainer;
+        const instructorOrTrainerRole = a.class.instructor ? 'Instructor' : 'Trainer';
+        
+        return {
+          'Attendance ID': a.id,
+          'Member Name': a.member.name,
+          'Member Email': a.member.email,
+          'Member Phone': a.member.phone,
+          'Member QR': a.member.qr_code,
+          'Class Name': a.class.name,
+          'Event Plan': a.class.event_plan.name,
+          'Access Type': a.class.event_plan.access_type,
+          'Instructor / Trainer': instructorOrTrainer.name,
+          'Email': instructorOrTrainer.email,
+          'Role': instructorOrTrainerRole,
         'Class Date': formatToWIB(a.class.class_date),
         'Start Time': formatToWIB(a.class.start_time),
         'Status': a.status,
         'Checked In At': formatToWIB(a.checked_in_at),
         'Created At': formatToWIB(a.created_at)
-      }));
+        };
+      });
 
       const worksheet = XLSX.utils.json_to_sheet(excelData);
       const workbook = XLSX.utils.book_new();
@@ -599,23 +622,29 @@ export const classReportController = {
         class_id
       });
 
-      const csvData = purchases.map(p => ({
-        purchase_id: p.id,
-        user_name: p.user.name,
-        user_email: p.user.email,
-        user_phone: p.user.phone,
-        user_qr: p.user.qr_code,
-        class_name: p.class.name,
-        event_plan: p.class.event_plan.name,
-        access_type: p.class.event_plan.access_type,
-        instructor_name: p.class.instructor.name,
+      const csvData = purchases.map(p => {
+        const instructorOrTrainer = p.class.instructor || p.class.trainer;
+        const instructorOrTrainerRole = p.class.instructor ? 'Instructor' : 'Trainer';
+        
+        return {
+          purchase_id: p.id,
+          user_name: p.user.name,
+          user_email: p.user.email,
+          user_phone: p.user.phone,
+          user_qr: p.user.qr_code,
+          class_name: p.class.name,
+          event_plan: p.class.event_plan.name,
+          access_type: p.class.event_plan.access_type,
+          instructor_name: instructorOrTrainer.name,
+          instructor_role: instructorOrTrainerRole,
         class_date: formatToWIB(p.class.class_date),
         price: p.price,
         purchase_date: formatToWIB(p.purchase_date),
         created_at: formatToWIB(p.created_at)
-      }));
+        };
+      });
 
-      const fields = ['purchase_id', 'user_name', 'user_email', 'user_phone', 'user_qr', 'class_name', 'event_plan', 'access_type', 'instructor_name', 'class_date', 'price', 'purchase_date', 'created_at'];
+      const fields = ['purchase_id', 'user_name', 'user_email', 'user_phone', 'user_qr', 'class_name', 'event_plan', 'access_type', 'instructor_name', 'instructor_role', 'class_date', 'price', 'purchase_date', 'created_at'];
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
@@ -681,21 +710,27 @@ export const classReportController = {
         class_id
       });
 
-      const excelData = purchases.map(p => ({
-        'Purchase ID': p.id,
-        'User Name': p.user.name,
-        'User Email': p.user.email,
-        'User Phone': p.user.phone,
-        'User QR': p.user.qr_code,
-        'Class Name': p.class.name,
-        'Event Plan': p.class.event_plan.name,
-        'Access Type': p.class.event_plan.access_type,
-        'Instructor': p.class.instructor.name,
-        'Class Date': formatToWIB(p.class.class_date),
-        'Price': p.price,
-        'Purchase Date': formatToWIB(p.purchase_date),
-        'Created At': formatToWIB(p.created_at)
-      }));
+      const excelData = purchases.map(p => {
+        const instructorOrTrainer = p.class.instructor || p.class.trainer;
+        const instructorOrTrainerRole = p.class.instructor ? 'Instructor' : 'Trainer';
+        
+        return {
+          'Purchase ID': p.id,
+          'User Name': p.user.name,
+          'User Email': p.user.email,
+          'User Phone': p.user.phone,
+          'User QR': p.user.qr_code,
+          'Class Name': p.class.name,
+          'Event Plan': p.class.event_plan.name,
+          'Access Type': p.class.event_plan.access_type,
+          'Instructor / Trainer': instructorOrTrainer.name,
+          'Role': instructorOrTrainerRole,
+          'Class Date': formatToWIB(p.class.class_date),
+          'Price': p.price,
+          'Purchase Date': formatToWIB(p.purchase_date),
+          'Created At': formatToWIB(p.created_at)
+        };
+      });
 
       const worksheet = XLSX.utils.json_to_sheet(excelData);
       const workbook = XLSX.utils.book_new();
@@ -956,6 +991,7 @@ export const classReportController = {
             instructor_id: p.instructor_id,
             instructor_name: p.instructor_name,
             instructor_email: p.instructor_email,
+            instructor_role: p.instructor_role,
             total_classes: p.total_classes,
             total_attendees: p.total_attendees,
             average_attendees_per_class: p.average_attendees_per_class,
@@ -966,7 +1002,7 @@ export const classReportController = {
         });
       });
 
-      const fields = ['instructor_id', 'instructor_name', 'instructor_email', 'total_classes', 'total_attendees', 'average_attendees_per_class', 'event_name', 'event_classes', 'event_attendees'];
+      const fields = ['instructor_id', 'instructor_name', 'instructor_email', 'instructor_role', 'total_classes', 'total_attendees', 'average_attendees_per_class', 'event_name', 'event_classes', 'event_attendees'];
       const parser = new Parser({ fields });
       const csv = parser.parse(csvData);
 
@@ -1037,8 +1073,9 @@ export const classReportController = {
         p.event_breakdown.forEach(eb => {
           excelData.push({
             'Instructor ID': p.instructor_id,
-            'Instructor Name': p.instructor_name,
-            'Instructor Email': p.instructor_email,
+            'Name': p.instructor_name,
+            'Email': p.instructor_email,
+            'Role': p.instructor_role,
             'Total Classes': p.total_classes,
             'Total Attendees': p.total_attendees,
             'Avg Attendees/Class': p.average_attendees_per_class,

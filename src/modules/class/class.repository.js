@@ -126,7 +126,8 @@ export const classRepository = {
 				{ name: { contains: search, mode: 'insensitive' } },
 				{ notes: { contains: search, mode: 'insensitive' } },
 				{ class_type: { contains: search, mode: 'insensitive' } },
-				{ instructor: { name: { contains: search, mode: 'insensitive' } } }
+				{ instructor: { name: { contains: search, mode: 'insensitive' } } },
+				{ trainer: { name: { contains: search, mode: 'insensitive' } } }
 			]
 		};
 		
@@ -490,8 +491,16 @@ export const classRepository = {
 			deleted_at: null,
 		};
 		
-		if (filters.instructor_id) {
+		if (filters.instructor_id && filters.trainer_id) {
+			// If both instructor_id and trainer_id provided, use OR
+			where.OR = [
+				{ instructor_id: Number(filters.instructor_id) },
+				{ trainer_id: Number(filters.trainer_id) }
+			];
+		} else if (filters.instructor_id) {
 			where.instructor_id = Number(filters.instructor_id);
+		} else if (filters.trainer_id) {
+			where.trainer_id = Number(filters.trainer_id);
 		}
 		
 		if (filters.class_type) {
@@ -628,7 +637,8 @@ export const classRepository = {
 				{ name: { contains: search, mode: 'insensitive' } },
 				{ notes: { contains: search, mode: 'insensitive' } },
 				{ class_type: { contains: search, mode: 'insensitive' } },
-				{ instructor: { name: { contains: search, mode: 'insensitive' } } }
+				{ instructor: { name: { contains: search, mode: 'insensitive' } } },
+				{ trainer: { name: { contains: search, mode: 'insensitive' } } }
 			]
 		};
 		
@@ -680,7 +690,9 @@ export const classRepository = {
 			take: limit,
 			include: {
 				event_plan: true,
-				instructor: true,				trainer: true,				attendances: true
+				instructor: true,
+				trainer: true,
+				attendances: true
 			},
 			orderBy: { created_at: 'desc' }
 		});

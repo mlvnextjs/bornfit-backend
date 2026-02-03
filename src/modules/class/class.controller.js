@@ -581,6 +581,7 @@ export const classController = {
 			
 			const filters = {
 				instructor_id: req.query.instructor_id,
+				trainer_id: req.query.trainer_id,
 				class_type: req.query.class_type,
 				event_plan_id: req.query.event_plan_id,
 			};

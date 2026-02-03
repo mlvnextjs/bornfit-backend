@@ -63,6 +63,14 @@ export const classReportRepository = {
             qr_code: true
           }
         },
+        trainer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            qr_code: true
+          }
+        },
         attendances: {
           select: {
             id: true,
@@ -317,7 +325,10 @@ export const classReportRepository = {
     let classWhere = {};
 
     if (instructor_id) {
-      classWhere.instructor_id = Number(instructor_id);
+      classWhere.OR = [
+        { instructor_id: Number(instructor_id) },
+        { trainer_id: Number(instructor_id) }
+      ];
     }
 
     // Filter by dates
@@ -348,6 +359,14 @@ export const classReportRepository = {
             qr_code: true
           }
         },
+        trainer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            qr_code: true
+          }
+        },
         event_plan: {
           select: {
             id: true,
@@ -366,37 +385,39 @@ export const classReportRepository = {
       }
     });
 
-    // Group by instructor
+    // Group by instructor or trainer
     const instructorData = {};
 
     classes.forEach(classItem => {
-      const instructor = classItem.instructor;
-      const instructorId = instructor.id;
+      const person = classItem.instructor || classItem.trainer;
+      const personRole = classItem.instructor ? 'Instructor' : 'Trainer';
+      const personId = person.id;
 
-      if (!instructorData[instructorId]) {
-        instructorData[instructorId] = {
-          instructor_id: instructor.qr_code,
-          instructor_name: instructor.name,
-          instructor_email: instructor.email,
+      if (!instructorData[personId]) {
+        instructorData[personId] = {
+          instructor_id: person.qr_code,
+          instructor_name: person.name,
+          instructor_email: person.email,
+          instructor_role: personRole,
           total_classes: 0,
           total_attendees: 0,
           event_breakdown: {}
         };
       }
 
-      instructorData[instructorId].total_classes++;
-      instructorData[instructorId].total_attendees += classItem.attendances.length;
+      instructorData[personId].total_classes++;
+      instructorData[personId].total_attendees += classItem.attendances.length;
 
       // Track by event plan
       const eventName = classItem.event_plan.name;
-      if (!instructorData[instructorId].event_breakdown[eventName]) {
-        instructorData[instructorId].event_breakdown[eventName] = {
+      if (!instructorData[personId].event_breakdown[eventName]) {
+        instructorData[personId].event_breakdown[eventName] = {
           classes: 0,
           attendees: 0
         };
       }
-      instructorData[instructorId].event_breakdown[eventName].classes++;
-      instructorData[instructorId].event_breakdown[eventName].attendees += classItem.attendances.length;
+      instructorData[personId].event_breakdown[eventName].classes++;
+      instructorData[personId].event_breakdown[eventName].attendees += classItem.attendances.length;
     });
 
     // Convert to array and format
@@ -404,6 +425,7 @@ export const classReportRepository = {
       instructor_id: data.instructor_id,
       instructor_name: data.instructor_name,
       instructor_email: data.instructor_email,
+      instructor_role: data.instructor_role,
       total_classes: data.total_classes,
       total_attendees: data.total_attendees,
       average_attendees_per_class: data.total_classes > 0 

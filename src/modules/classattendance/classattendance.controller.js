@@ -20,13 +20,15 @@ export const sendClassReminderEmail = async (req, res) => {
 					class_date: { gte: tomorrow, lt: dayAfter }
 				}
 			},
-			include: { member: true, class: { include: { event_plan: true, instructor: true } } }
+			include: { member: true, class: { include: { event_plan: true, instructor: true, trainer: true } } }
 		});
 		// Kirim email ke setiap member
 		for (const attendance of attendances) {
 			const user = attendance.member;
 			const kelas = attendance.class;
 			if (!user?.email) continue;
+			const instructorOrTrainer = kelas.instructor || kelas.trainer;
+			const instructorOrTrainerRole = kelas.instructor ? 'Instructor' : 'Trainer';
 			const senderEmail = process.env.EMAIL_SENDER;
 			const transporter = nodemailer.createTransport({
 				service: 'gmail',
@@ -42,7 +44,7 @@ export const sendClassReminderEmail = async (req, res) => {
 				html: `
 					<p>Halo ${user.name},</p>
 					<p>Jangan lupa, kamu sudah booking kelas <strong>${kelas.event_plan?.name || ''}</strong> pada <strong>${kelas.class_date.toLocaleString('id-ID')}</strong>.</p>
-					<p>Instruktur: ${kelas.instructor?.name || '-'}</p>
+					<p>${instructorOrTrainerRole}: ${instructorOrTrainer?.name || '-'}</p>
 					<p>Jika ada pertanyaan, hubungi admin BornFit.</p>
 					<br>
 					<p>Salam sehat,</p>
