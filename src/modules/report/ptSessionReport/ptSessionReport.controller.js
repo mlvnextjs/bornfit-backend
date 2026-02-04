@@ -209,12 +209,12 @@ export const ptSessionReportController = {
         const memberBookings = bookings
           .filter(booking => 
             booking.personal_trainer_session.id === b.personal_trainer_session.id &&
-            booking.user_member.id === b.user_member.id
+            booking.user_member.id === b.user_member.id && booking.status == "completed"
           )
           .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
         
         // Find the position of current booking (1-based index)
-        const currentSession = memberBookings.findIndex(booking => booking.id === b.id) + 1;
+        const currentSession = memberBookings.findIndex(booking => booking.id === b.id && booking.status == "completed") + 1;
         const remainingDisplay = `="${currentSession}/${maxSessions}"`;
 
         return {
@@ -333,12 +333,13 @@ export const ptSessionReportController = {
         const memberBookings = bookings
           .filter(booking => 
             booking.personal_trainer_session.id === b.personal_trainer_session.id &&
-            booking.user_member.id === b.user_member.id
+            booking.user_member.id === b.user_member.id && 
+            booking.status == "completed"
           )
           .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
         
         // Find the position of current booking (1-based index)
-        const currentSession = memberBookings.findIndex(booking => booking.id === b.id) + 1;
+        const currentSession = memberBookings.findIndex(booking => booking.id === b.id && booking.status == "completed") + 1;
         const remainingDisplay = `${currentSession}/${maxSessions}`;
 
         return {
