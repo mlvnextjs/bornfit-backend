@@ -379,6 +379,7 @@ export const ptsessionBookingController = {
           user_member_id,
           personal_trainer_session_id,
           status: 'booked',
+          deleted_at: null,
           OR: [
             {
               booking_time: {
@@ -422,6 +423,7 @@ export const ptsessionBookingController = {
           user_member_id,
           personal_trainer_session_id,
           status: { in: ['booked', 'completed'] },
+          deleted_at: null,
         },
       });
       if (['booked', 'completed'].includes(status) && activeBookings >= plan.max_session) {
@@ -454,6 +456,7 @@ export const ptsessionBookingController = {
           personal_trainer_session_id,
           booking_time,
           status: 'booked',
+          deleted_at: null,
         },
       });
       if (conflict) {
@@ -697,6 +700,7 @@ export const ptsessionBookingController = {
           user_member_id,
           personal_trainer_session_id,
           status: 'booked',
+          deleted_at: null,
           OR: [
             {
               booking_time: {
@@ -742,6 +746,7 @@ export const ptsessionBookingController = {
           user_member_id,
           personal_trainer_session_id,
           status: 'booked',
+          deleted_at: null,
         },
       });
       // Jika user mengubah waktu booking, quota tidak bertambah
@@ -775,6 +780,7 @@ export const ptsessionBookingController = {
           personal_trainer_session_id,
           booking_time,
           status: 'booked',
+          deleted_at: null,
         },
       });
       if (conflict) {
