@@ -1,6 +1,9 @@
 import nodemailer from 'nodemailer';
 import prisma from '../../config/database.js';
 import { classAttendanceRepository } from './classattendance.repository.js';
+import { classRepository } from '../class/class.repository.js';
+import { userRepository } from '../user/user.repository.js';
+import { membershipRepository } from '../membership/membership.repository.js';
 import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import { logAudit, getClientIp, getUserAgent } from '../../utils/auditLogger.js';
 import { logAndRespond } from '../../utils/logAndRespond.js';
@@ -13,15 +16,7 @@ export const sendClassReminderEmail = async (req, res) => {
 		const now = new Date();
 		const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
 		const dayAfter = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2);
-		const attendances = await prisma.classAttendance.findMany({
-			where: {
-				status: 'booked',
-				class: {
-					class_date: { gte: tomorrow, lt: dayAfter }
-				}
-			},
-			include: { member: true, class: { include: { event_plan: true, instructor: true, trainer: true } } }
-		});
+		const attendances = await classAttendanceRepository.findByStatusAndDateRange('booked', tomorrow, dayAfter);
 		// Kirim email ke setiap member
 		for (const attendance of attendances) {
 			const user = attendance.member;
@@ -121,9 +116,8 @@ export const getMemberSessionLimit = async (req, res) => {
 		});
 
 		// Ambil semua event plan yang diikuti member (asumsi relasi via attendance)
-		const attendances = await prisma.classAttendance.findMany({
-			where: { member_id },
-			include: { class: { include: { event_plan: true } } }
+		const attendances = await classAttendanceRepository.findByMemberId(member_id, {
+			class: { include: { event_plan: true } }
 		});
 		// Ambil event plan unik
 		const plans = {};
@@ -216,8 +210,8 @@ export const checkinClass = async (req, res) => {
 			statusCode: 400
 		});
 
-		// Cari attendance
-		const attendance = await prisma.classAttendance.findUnique({ where: { id: Number(attendanceId) } });
+		// Cari attendance untuk check-in
+		const attendance = await classAttendanceRepository.findUniqueById(attendanceId);
 		if (!attendance) return await logAndRespond({
 			res,
 			success: false,
@@ -283,9 +277,10 @@ export const checkinClass = async (req, res) => {
 
 		// Update status ke checked_in dan set waktu check-in
 		const now = new Date();
-		await prisma.classAttendance.update({
-			where: { id: attendance.id },
-			data: { status: 'checked_in', checked_in_at: now, updated_by: req.user?.name || null }
+		await classAttendanceRepository.update(attendance.id, { 
+			status: 'checked_in', 
+			checked_in_at: now, 
+			updated_by: req.user?.name || null 
 		});
 		return await logAndRespond({
 			res,
@@ -336,20 +331,7 @@ export const checkinClass = async (req, res) => {
 const promoteFromWaitingList = async (classId, req) => {
 	try {
 		// Get class with attendances
-		const kelas = await prisma.class.findUnique({
-			where: { id: classId },
-			include: { 
-				event_plan: true, 
-				attendances: {
-					where: {
-						deleted_at: null
-					},
-					include: {
-						member: true
-					}
-				}
-			}
-		});
+		const kelas = await classRepository.findByIdWithAttendances(classId, false);
 		
 		if (!kelas) return null;
 		
@@ -371,25 +353,19 @@ const promoteFromWaitingList = async (classId, req) => {
 		const nowUtc = new Date();
 		const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
 		
-		await prisma.classAttendance.update({
-			where: { id: toPromote.id },
-			data: { 
-				status: 'booked',
-				waiting_list_position: null,
-				updated_by: req?.user?.name || 'system',
-				updated_at: nowWib
-			}
+		await classAttendanceRepository.update(toPromote.id, { 
+			status: 'booked',
+			waiting_list_position: null,
+			updated_by: req?.user?.name || 'system',
+			updated_at: nowWib
 		});
 		
 		// Update positions for remaining waiting list
 		for (let i = 1; i < waitingList.length; i++) {
-			await prisma.classAttendance.update({
-				where: { id: waitingList[i].id },
-				data: {
-					waiting_list_position: i,
-					updated_by: 'system',
-					updated_at: nowWib
-				}
+			await classAttendanceRepository.update(waitingList[i].id, {
+				waiting_list_position: i,
+				updated_by: 'system',
+				updated_at: nowWib
 			});
 		}
 		
@@ -476,8 +452,8 @@ export const cancelBooking = async (req, res) => {
 		const nowUtc = new Date();
 		const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
 
-		// Cari attendance
-		const attendance = await prisma.classAttendance.findUnique({ where: { id: Number(attendanceId) } });
+		// Cari attendance untuk cancel
+		const attendance = await classAttendanceRepository.findUniqueById(attendanceId);
 		if (!attendance) return await logAndRespond({
 			res,
 			success: false,
@@ -540,9 +516,10 @@ export const cancelBooking = async (req, res) => {
 		});
 
 		// Update status ke Cancelled
-		await prisma.classAttendance.update({
-			where: { id: attendance.id },
-			data: { status: 'cancelled', updated_by: auth_user_id, updated_at: nowWib }
+		await classAttendanceRepository.update(attendance.id, { 
+			status: 'cancelled', 
+			updated_by: auth_user_id, 
+			updated_at: nowWib 
 		});
 		
 		// Try to promote from waiting list
@@ -627,10 +604,7 @@ export const bookClass = async (req, res) => {
 		const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
 
 		// Ambil data class dan event plan
-		const kelas = await prisma.class.findUnique({
-			where: { id: Number(class_id) },
-			include: { event_plan: true, attendances: true }
-		});
+		const kelas = await classRepository.findByIdWithEventPlan(class_id);
 		if (!kelas) return await logAndRespond({
 			res,
 			success: false,
@@ -662,17 +636,15 @@ export const bookClass = async (req, res) => {
 			const waitingListCount = kelas.attendances.filter(a => a.status === 'waiting_list').length;
 			const waitingListPosition = waitingListCount + 1;
 			
-			const attendance = await prisma.classAttendance.create({
-				data: {
-					class_id: kelas.id,
-					member_id,
-					status: 'waiting_list',
-					waiting_list_position: waitingListPosition,
-					created_by: auth_user_id,
-					updated_by: auth_user_id,
-					created_at: nowWib,
-					updated_at: nowWib
-				}
+			const attendance = await classAttendanceRepository.create({
+				class_id: kelas.id,
+				member_id,
+				status: 'waiting_list',
+				waiting_list_position: waitingListPosition,
+				created_by: auth_user_id,
+				updated_by: auth_user_id,
+				created_at: nowWib,
+				updated_at: nowWib
 			});
 			
 			return await logAndRespond({
@@ -703,7 +675,7 @@ export const bookClass = async (req, res) => {
 		}
 
 		// Validasi akses member
-		const user = await prisma.user.findUnique({ where: { id: member_id } });
+		const user = await userRepository.findById(member_id);
 		if (!user) return await logAndRespond({
 			res,
 			success: false,
@@ -726,12 +698,12 @@ export const bookClass = async (req, res) => {
 		});
 		let hasAccess = false;
 		if (kelas.class_type === 'Membership Only') {
-			const membership = await prisma.membership.findFirst({ where: { user_id: member_id, is_active: true } });
+			const membership = await membershipRepository.findFirstActiveByUserId(member_id);
 			hasAccess = !!membership;
 		} else if (kelas.class_type === 'Free') {
 			hasAccess = true;
 		} else if (kelas.class_type === 'Both') {
-			const membership = await prisma.membership.findFirst({ where: { user_id: member_id, is_active: true } });
+			const membership = await membershipRepository.findFirstActiveByUserId(member_id);
 			// Cek apakah punya event plan (bisa custom logic jika ada relasi event plan di user)
 			hasAccess = !!membership; // extend logic jika ada event plan
 		}
@@ -763,26 +735,14 @@ export const bookClass = async (req, res) => {
 			// Hitung booking hari ini
 			const today = new Date();
 			today.setHours(0,0,0,0);
-			const bookedToday = await prisma.classAttendance.count({
-				where: {
-					member_id,
-					checked_in_at: { gte: today },
-					status: 'checked_in'
-				}
-			});
+			const bookedToday = await classAttendanceRepository.countByMemberAndDateRange(member_id, today, 'checked_in');
 			if (bookedToday >= plan.daily_limit) canBook = false;
 		}
 		if (!plan.unlimited_monthly_session) {
 			// Hitung booking bulan ini
 			const now = new Date();
 			const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-			const bookedMonth = await prisma.classAttendance.count({
-				where: {
-					member_id,
-					checked_in_at: { gte: firstDay },
-					status: 'checked_in'
-				}
-			});
+			const bookedMonth = await classAttendanceRepository.countByMemberAndDateRange(member_id, firstDay, 'checked_in');
 			if (bookedMonth >= plan.monthly_limit) canBook = false;
 		}
 		if (!canBook) return await logAndRespond({
@@ -807,16 +767,14 @@ export const bookClass = async (req, res) => {
 		});
 
 		// Buat booking
-		const attendance = await prisma.classAttendance.create({
-			data: {
-				class_id: kelas.id,
-				member_id,
-				status: 'booked',
-				created_by: auth_user_id,
-				updated_by: auth_user_id,
-				created_at: nowWib,
-				updated_at: nowWib
-			}
+		const attendance = await classAttendanceRepository.create({
+			class_id: kelas.id,
+			member_id,
+			status: 'booked',
+			created_by: auth_user_id,
+			updated_by: auth_user_id,
+			created_at: nowWib,
+			updated_at: nowWib
 		});
 		return await logAndRespond({
 			res,
@@ -1072,17 +1030,7 @@ export const classAttendanceController = {
 			}
 
 			// Ambil data class dan event plan untuk validasi kuota
-			const kelas = await prisma.class.findUnique({
-				where: { id: Number(data.class_id) },
-				include: { 
-					event_plan: true, 
-					attendances: {
-						where: {
-							deleted_at: null
-						}
-					}
-				}
-			});
+			const kelas = await classRepository.findByIdWithEventPlanOnly(data.class_id, false);
 
 			if (!kelas) {
 				return await logAndRespond({
@@ -1134,7 +1082,7 @@ export const classAttendanceController = {
 			data.updated_at = nowWib;
 			const newAttendance = await classAttendanceRepository.create(data);
 
-			const member = await prisma.user.findUnique({ where: { id: newAttendance.member_id } });
+			const member = await userRepository.findById(newAttendance.member_id);
 			return await logAndRespond({
 				res,
 				success: true,
@@ -1225,19 +1173,12 @@ export const classAttendanceController = {
 			
 			if (statusChangingToBooked || (classIdChanged && (newStatus === 'booked' || newStatus.toLowerCase() === 'booked'))) {
 				// Ambil data class untuk validasi kuota
-				const kelas = await prisma.class.findUnique({
-					where: { id: Number(newClassId) },
-					include: { 
-						event_plan: true, 
-						attendances: {
-							where: {
-								deleted_at: null,
-								// Exclude current attendance from count
-								id: { not: Number(req.params.id) }
-							}
-						}
-					}
-				});
+				const kelas = await classRepository.findByIdWithEventPlanOnly(newClassId, false);
+				
+				// Exclude current attendance from count
+				if (kelas && kelas.attendances) {
+					kelas.attendances = kelas.attendances.filter(a => a.id !== Number(req.params.id));
+				}
 
 				if (!kelas) {
 					return await logAndRespond({
@@ -1287,7 +1228,7 @@ export const classAttendanceController = {
 			if (req.body.status === 'cancelled' && ['booked', 'checked_in'].includes(existing.status)) {
 				promoted = await promoteFromWaitingList(updated.class_id, req);
 				if (promoted) {
-					responseMessage = `Attendance updated successfully. Member dari waiting list telah dipromosikan.`;
+					responseMessage = `Attendance updated successfully. A member from the waiting list has been promoted.`;
 				}
 			}
 
@@ -1295,7 +1236,7 @@ export const classAttendanceController = {
 				before: existing,
 				after: updated,
 			};
-			const member = await prisma.user.findUnique({ where: { id: updated.member_id } });
+			const member = await userRepository.findById(updated.member_id);
 			
 			return await logAndRespond({
 				res,
@@ -1377,7 +1318,7 @@ export const classAttendanceController = {
 			const wasBookedOrCheckedIn = existing.status === 'booked' || existing.status === 'checked_in';
 
 			await classAttendanceRepository.softDelete(req.params.id, req.user?.id || 'system');
-			const member = await prisma.user.findUnique({ where: { id: existing.member_id } });
+			const member = await userRepository.findById(existing.member_id);
 			
 			// Jika attendance yang dihapus statusnya booked/checked_in, promosikan dari waiting list
 			let promoted = null;
@@ -1385,7 +1326,7 @@ export const classAttendanceController = {
 			if (wasBookedOrCheckedIn) {
 				promoted = await promoteFromWaitingList(classId, req);
 				if (promoted) {
-					responseMessage = 'Attendance deleted successfully. Member dari waiting list telah dipromosikan.';
+					responseMessage = `Attendance deleted successfully. A member from the waiting list has been promoted.`;
 				}
 			}
 			

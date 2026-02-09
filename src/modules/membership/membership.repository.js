@@ -48,4 +48,13 @@ export const membershipRepository = {
       where: { user_id, id: membership_id },
     });
   },
+
+  findFirstActiveByUserId: async (user_id) => {
+    return await prisma.membership.findFirst({ 
+      where: { 
+        user_id: Number(user_id), 
+        is_active: true 
+      } 
+    });
+  },
 };

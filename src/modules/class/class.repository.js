@@ -781,4 +781,37 @@ export const classRepository = {
 		}
 		});
 	},
+
+	findByIdWithAttendances: async (id, includeDeleted = false) => {
+		const where = { id: Number(id) };
+		return await prisma.class.findUnique({
+			where,
+			include: { 
+				event_plan: true, 
+				attendances: {
+					where: includeDeleted ? {} : { deleted_at: null },
+					include: { member: true }
+				}
+			}
+		});
+	},
+
+	findByIdWithEventPlan: async (id) => {
+		return await prisma.class.findUnique({
+			where: { id: Number(id) },
+			include: { event_plan: true, attendances: true }
+		});
+	},
+
+	findByIdWithEventPlanOnly: async (id, includeDeletedAttendances = false) => {
+		return await prisma.class.findUnique({
+			where: { id: Number(id) },
+			include: { 
+				event_plan: true,
+				attendances: {
+					where: includeDeletedAttendances ? {} : { deleted_at: null }
+				}
+			}
+		});
+	},
 };

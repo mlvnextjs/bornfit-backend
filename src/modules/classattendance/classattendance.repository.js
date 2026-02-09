@@ -149,4 +149,49 @@ export const classAttendanceRepository = {
 		}
 		});
 	},
+
+	findByStatusAndDateRange: async (status, startDate, endDate) => {
+		return await prisma.classAttendance.findMany({
+			where: {
+				status,
+				class: {
+					class_date: { gte: startDate, lt: endDate }
+				}
+			},
+			include: { 
+				member: true, 
+				class: { 
+					include: { 
+						event_plan: true, 
+						instructor: true, 
+						trainer: true 
+					} 
+				} 
+			}
+		});
+	},
+
+	findByMemberId: async (memberId, include = {}) => {
+		return await prisma.classAttendance.findMany({
+			where: { member_id: memberId },
+			include: include
+		});
+	},
+
+	findUniqueById: async (id) => {
+		return await prisma.classAttendance.findUnique({ 
+			where: { id: Number(id) } 
+		});
+	},
+
+	countByMemberAndDateRange: async (memberId, startDate, status = null) => {
+		const where = {
+			member_id: memberId,
+			checked_in_at: { gte: startDate }
+		};
+		if (status) {
+			where.status = status;
+		}
+		return await prisma.classAttendance.count({ where });
+	},
 };
