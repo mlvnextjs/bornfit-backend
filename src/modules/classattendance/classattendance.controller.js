@@ -40,14 +40,14 @@ export const sendClassReminderEmail = async (req, res) => {
 			await transporter.sendMail({
 				from: senderEmail,
 				to: user.email,
-				subject: `Reminder: Kelas ${kelas.event_plan?.name || ''} besok!`,
+				subject: `Reminder: Class ${kelas.event_plan?.name || ''} tomorrow!`,
 				html: `
-					<p>Halo ${user.name},</p>
-					<p>Jangan lupa, kamu sudah booking kelas <strong>${kelas.event_plan?.name || ''}</strong> pada <strong>${kelas.class_date.toLocaleString('id-ID')}</strong>.</p>
+					<p>Hello ${user.name},</p>
+					<p>Just a reminder that you’ve booked the class <strong>${kelas.event_plan?.name || ''}</strong> on <strong>${kelas.class_date.toLocaleString('en-US')}</strong>.</p>
 					<p>${instructorOrTrainerRole}: ${instructorOrTrainer?.name || '-'}</p>
-					<p>Jika ada pertanyaan, hubungi admin BornFit.</p>
+					<p>If you have any questions, please contact the BornFit admin.</p>
 					<br>
-					<p>Salam sehat,</p>
+					<p>Stay healthy,</p>
 					<p><strong>BornFit</strong></p>
 				`,
 			});
@@ -55,7 +55,7 @@ export const sendClassReminderEmail = async (req, res) => {
 		return await logAndRespond({
 			res,
 			success: true,
-			message: 'Email pengingat kelas besok sudah dikirim ke semua member.',
+			message: 'Class reminder emails have been sent to all members.',
 			data: null,
 			logParams: {
 				action: 'send',
@@ -95,14 +95,14 @@ export const sendClassReminderEmail = async (req, res) => {
 		});
 	}
 };
-// Utility: Hitung sisa sesi harian dan bulanan member
+// Utility: Calculate remaining daily and monthly sessions for a member
 export const getMemberSessionLimit = async (req, res) => {
 	try {
 		const member_id = req.user?.id;
 		if (!member_id) return await logAndRespond({
 			res,
 			success: false,
-			message: 'member_id wajib diisi',
+			message: 'member_id is required',
 			data: null,
 			logParams: {
 				action: 'fetch',
@@ -221,7 +221,7 @@ export const checkinClass = async (req, res) => {
 		if (!attendance) return await logAndRespond({
 			res,
 			success: false,
-			message: 'Booking tidak ditemukan',
+			message: 'Booking not found',
 			data: null,
 			logParams: {
 				action: 'checkin',
@@ -238,10 +238,12 @@ export const checkinClass = async (req, res) => {
 			},
 			statusCode: 404
 		});
-		if (attendance.member_id !== member_id) return await logAndRespond({
+
+		const role_user = req.user?.role ? String(req.user?.role).toLowerCase() : null;
+		if (role_user !== "member" && attendance.member_id !== member_id) return await logAndRespond({
 			res,
 			success: false,
-			message: 'Tidak boleh check-in booking orang lain',
+			message: 'Not allowed to check-in for someone else\'s booking',
 			data: null,
 			logParams: {
 				action: 'checkin',
@@ -261,7 +263,7 @@ export const checkinClass = async (req, res) => {
 		if (attendance.status !== 'booked') return await logAndRespond({
 			res,
 			success: false,
-			message: 'Booking sudah tidak bisa check-in',
+			message: 'Booking can no longer be checked in',
 			data: null,
 			logParams: {
 				action: 'checkin',
@@ -288,7 +290,7 @@ export const checkinClass = async (req, res) => {
 		return await logAndRespond({
 			res,
 			success: true,
-			message: 'Check-in kelas berhasil',
+			message: 'Class check-in successful',
 			data: { checked_in_at: now },
 			logParams: {
 				action: 'checkin',
@@ -330,6 +332,121 @@ export const checkinClass = async (req, res) => {
 	}
 };
 // Cancel booking endpoint
+// Helper: Promote member from waiting list to booked
+const promoteFromWaitingList = async (classId, req) => {
+	try {
+		// Get class with attendances
+		const kelas = await prisma.class.findUnique({
+			where: { id: classId },
+			include: { 
+				event_plan: true, 
+				attendances: {
+					where: {
+						deleted_at: null
+					},
+					include: {
+						member: true
+					}
+				}
+			}
+		});
+		
+		if (!kelas) return null;
+		
+		// Check if there's available slot
+		const totalBooked = kelas.attendances.filter(a => a.status === 'booked' || a.status === 'checked_in').length;
+		const availableSlots = kelas.event_plan.max_visitor - totalBooked;
+		
+		if (availableSlots <= 0) return null;
+		
+		// Get waiting list sorted by position
+		const waitingList = kelas.attendances
+			.filter(a => a.status === 'waiting_list')
+			.sort((a, b) => (a.waiting_list_position || 999) - (b.waiting_list_position || 999));
+		
+		if (waitingList.length === 0) return null;
+		
+		// Promote first person in waiting list
+		const toPromote = waitingList[0];
+		const nowUtc = new Date();
+		const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+		
+		await prisma.classAttendance.update({
+			where: { id: toPromote.id },
+			data: { 
+				status: 'booked',
+				waiting_list_position: null,
+				updated_by: req?.user?.name || 'system',
+				updated_at: nowWib
+			}
+		});
+		
+		// Update positions for remaining waiting list
+		for (let i = 1; i < waitingList.length; i++) {
+			await prisma.classAttendance.update({
+				where: { id: waitingList[i].id },
+				data: {
+					waiting_list_position: i,
+					updated_by: 'system',
+					updated_at: nowWib
+				}
+			});
+		}
+		
+		// Send notification email to promoted member
+		if (toPromote.member?.email) {
+			try {
+				const transporter = nodemailer.createTransport({
+					service: 'gmail',
+					auth: {
+						user: process.env.EMAIL_SENDER,
+						pass: process.env.EMAIL_PASSWORD,
+					},
+				});
+				
+				await transporter.sendMail({
+					from: process.env.EMAIL_SENDER,
+					to: toPromote.member.email,
+					subject: `Booking Confirmed - ${kelas.name || kelas.event_plan?.name || 'Class'}`,
+					html: `
+						<p>Hello ${toPromote.member.name},</p>
+						<p>Good news! A slot is now available for the class <strong>${kelas.name || kelas.event_plan?.name || 'Class'}</strong>.</p>
+						<p>Your booking has been automatically confirmed from the waiting list.</p>
+						<p>Date: <strong>${new Date(kelas.class_date).toLocaleDateString('en-US')}</strong></p>
+						<p>Time: <strong>${new Date(kelas.start_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</strong></p>
+						<br>
+						<p>See you in class!</p>
+						<p><strong>BornFit</strong></p>
+					`,
+				});
+			} catch (emailErr) {
+				console.error('Error sending promotion email:', emailErr);
+			}
+		}
+		
+		// Log the promotion
+		await logAudit({
+			action: 'promote',
+			entity: 'class_attendance',
+			entity_id: toPromote.id,
+			flag_name: `promoted from waiting list`,
+			user_name: req?.user?.name || 'system',
+			user_email: req?.user?.email || null,
+			user_id: req?.user?.id ? String(req.user.id) : null,
+			request_body: { class_id: classId },
+			ip_address: getClientIp(req),
+			user_agent: getUserAgent(req),
+			message: `Promoted member ${toPromote.member_id} from waiting list position 1 to booked for class ${classId}`,
+			response_data: null,
+		});
+		
+		return toPromote;
+	} catch (err) {
+		console.error('Error promoting from waiting list:', err);
+		return null;
+	}
+};
+
 export const cancelBooking = async (req, res) => {
 	try {
 		const attendanceId = req.body.attendance_id;
@@ -364,7 +481,7 @@ export const cancelBooking = async (req, res) => {
 		if (!attendance) return await logAndRespond({
 			res,
 			success: false,
-			message: 'Booking tidak ditemukan',
+			message: 'Booking not found',
 			data: null,
 			logParams: {
 				action: 'cancel',
@@ -384,7 +501,7 @@ export const cancelBooking = async (req, res) => {
 		if (attendance.member_id !== member_id) return await logAndRespond({
 			res,
 			success: false,
-			message: 'Tidak boleh membatalkan booking orang lain',
+			message: 'Not allowed to cancel someone else\'s booking',
 			data: null,
 			logParams: {
 				action: 'cancel',
@@ -404,7 +521,7 @@ export const cancelBooking = async (req, res) => {
 		if (attendance.status !== 'booked') return await logAndRespond({
 			res,
 			success: false,
-			message: 'Booking sudah tidak bisa dibatalkan',
+			message: 'Booking can no longer be cancelled',
 			data: null,
 			logParams: {
 				action: 'cancel',
@@ -425,25 +542,33 @@ export const cancelBooking = async (req, res) => {
 		// Update status ke Cancelled
 		await prisma.classAttendance.update({
 			where: { id: attendance.id },
-			data: { status: 'Cancelled', updated_by: auth_user_id, updated_at: nowWib }
+			data: { status: 'cancelled', updated_by: auth_user_id, updated_at: nowWib }
 		});
+		
+		// Try to promote from waiting list
+		const promoted = await promoteFromWaitingList(attendance.class_id, req);
+		
+		const responseMessage = promoted 
+			? `The booking has been successfully cancelled. A member from the waiting list has been promoted.`
+			: 'The booking has been successfully cancelled.';
+		
 		return await logAndRespond({
 			res,
 			success: true,
-			message: 'Booking berhasil dibatalkan',
-			data: null,
+			message: responseMessage,
+			data: promoted ? { promoted_member_id: promoted.member_id, promoted_attendance_id: promoted.id } : null,
 			logParams: {
 				action: 'cancel',
 				entity: 'class_attendance',
 				entity_id: attendanceId,
-				flag_name: `cancel booking success`,
+				flag_name: `cancel booking success${promoted ? ' - waiting list promoted' : ''}`,
 				user_name: req.user?.name || 'system',
 				user_email: req.user?.email || null,
 				user_id: req.user?.id ? String(req.user?.id) : null,
 				request_body: req.body,
 				ip_address: getClientIp(req),
 				user_agent: getUserAgent(req),
-				message: `Successfully cancelled booking ${attendanceId}`,
+				message: `Successfully cancelled booking ${attendanceId}${promoted ? `, promoted member ${promoted.member_id}` : ''}`,
 			},
 			statusCode: 200
 		});
@@ -509,7 +634,7 @@ export const bookClass = async (req, res) => {
 		if (!kelas) return await logAndRespond({
 			res,
 			success: false,
-			message: 'Class tidak ditemukan',
+			message: 'Class not found',
 			data: null,
 			logParams: {
 				action: 'book',
@@ -529,26 +654,51 @@ export const bookClass = async (req, res) => {
 
 		// Validasi slot kelas
 		const totalBooked = kelas.attendances.filter(a => a.status === 'booked' || a.status === 'checked_in').length;
-		if (totalBooked >= kelas.event_plan.max_visitor) {
+		const isFull = totalBooked >= kelas.event_plan.max_visitor;
+		
+		// Jika kelas penuh, masukkan ke waiting list
+		if (isFull) {
+			// Hitung posisi waiting list
+			const waitingListCount = kelas.attendances.filter(a => a.status === 'waiting_list').length;
+			const waitingListPosition = waitingListCount + 1;
+			
+			const attendance = await prisma.classAttendance.create({
+				data: {
+					class_id: kelas.id,
+					member_id,
+					status: 'waiting_list',
+					waiting_list_position: waitingListPosition,
+					created_by: auth_user_id,
+					updated_by: auth_user_id,
+					created_at: nowWib,
+					updated_at: nowWib
+				}
+			});
+			
 			return await logAndRespond({
 				res,
-				success: false,
-				message: 'Slot kelas sudah penuh',
-				data: null,
+				success: true,
+				message: `The class is full. You are on the waiting list at position #${waitingListPosition}`,
+				data: { 
+					...attendance, 
+					is_waiting_list: true,
+					message: 'You will be automatically promoted if someone cancels their booking'
+				},
 				logParams: {
 					action: 'book',
 					entity: 'class_attendance',
-					entity_id: class_id,
-					flag_name: `book class failed - slot full`,
+					entity_id: attendance.id,
+					flag_name: `book class - added to waiting list`,
 					user_name: req.user?.name || 'system',
 					user_email: req.user?.email || null,
 					user_id: req.user?.id ? String(req.user?.id) : null,
 					request_body: req.body,
 					ip_address: getClientIp(req),
 					user_agent: getUserAgent(req),
-					message: `Book class failed: class ${class_id} is full (${totalBooked}/${kelas.event_plan.max_visitor} slots taken)`,
+					message: `Class ${class_id} is full. Added member ${member_id} to waiting list position ${waitingListPosition}, attendance id: ${attendance.id}`,
+					response_data: attendance,
 				},
-				statusCode: 400
+				statusCode: 201
 			});
 		}
 
@@ -638,7 +788,7 @@ export const bookClass = async (req, res) => {
 		if (!canBook) return await logAndRespond({
 			res,
 			success: false,
-			message: 'Limit sesi harian/bulanan sudah habis',
+			message: 'Your daily/monthly session limit has been reached',
 			data: null,
 			logParams: {
 				action: 'book',
@@ -896,6 +1046,88 @@ export const classAttendanceController = {
 			const auth_user_id = req.user?.id ? String(req.user?.id) : null;
 			const nowUtc = new Date();
 			const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+			
+			// Validasi class_id dan member_id
+			if (!data.class_id || !data.member_id) {
+				return await logAndRespond({
+					res,
+					success: false,
+					message: 'class_id and member_id are required',
+					data: null,
+					logParams: {
+						action: 'insert',
+						entity: 'class_attendance',
+						entity_id: null,
+						flag_name: `create class attendance failed - required fields missing`,
+						user_name: req.user?.name || 'system',
+						user_email: req.user?.email || null,
+						user_id: req.user?.id ? String(req.user?.id) : null,
+						request_body: req.body,
+						ip_address: getClientIp(req),
+						user_agent: getUserAgent(req),
+						message: `Create class attendance failed: class_id and member_id are required`,
+					},
+					statusCode: 400
+				});
+			}
+
+			// Ambil data class dan event plan untuk validasi kuota
+			const kelas = await prisma.class.findUnique({
+				where: { id: Number(data.class_id) },
+				include: { 
+					event_plan: true, 
+					attendances: {
+						where: {
+							deleted_at: null
+						}
+					}
+				}
+			});
+
+			if (!kelas) {
+				return await logAndRespond({
+					res,
+					success: false,
+					message: 'Class not found',
+					data: null,
+					logParams: {
+						action: 'insert',
+						entity: 'class_attendance',
+						entity_id: null,
+						flag_name: `create class attendance failed - class not found`,
+						user_name: req.user?.name || 'system',
+						user_email: req.user?.email || null,
+						user_id: req.user?.id ? String(req.user?.id) : null,
+						request_body: req.body,
+						ip_address: getClientIp(req),
+						user_agent: getUserAgent(req),
+						message: `Create class attendance failed: class with id ${data.class_id} not found`,
+					},
+					statusCode: 404
+				});
+			}
+
+			// Hitung jumlah attendance yang sudah booked atau checked_in
+			const totalBooked = kelas.attendances.filter(a => a.status === 'booked' || a.status === 'checked_in').length;
+			const maxVisitor = kelas.event_plan.max_visitor;
+			const isFull = totalBooked >= maxVisitor;
+
+			// Jika kelas penuh DAN status yang diminta adalah 'booked', masukkan ke waiting list
+			let finalStatus = data.status || 'booked';
+			let waitingListPosition = null;
+			let responseMessage = 'Attendance created successfully';
+
+			if (isFull && (finalStatus === 'booked' || finalStatus.toLowerCase() === 'booked')) {
+				// Hitung posisi waiting list
+				const waitingListCount = kelas.attendances.filter(a => a.status === 'waiting_list').length;
+				waitingListPosition = waitingListCount + 1;
+				finalStatus = 'waiting_list';
+				responseMessage = `The class is full (${totalBooked}/${maxVisitor}). The member has been added to the waiting list at position #${waitingListPosition}`;
+			}
+
+			// Buat attendance dengan status yang sudah disesuaikan
+			data.status = finalStatus;
+			data.waiting_list_position = waitingListPosition;
 			data.created_by = auth_user_id;
 			data.updated_by = auth_user_id;
 			data.created_at = nowWib;
@@ -906,20 +1138,24 @@ export const classAttendanceController = {
 			return await logAndRespond({
 				res,
 				success: true,
-				message: 'Attendance created successfully',
-				data: newAttendance,
+				message: responseMessage,
+				data: {
+					...newAttendance,
+					is_waiting_list: finalStatus === 'waiting_list',
+					class_capacity: `${totalBooked}/${maxVisitor}`
+				},
 				logParams: {
 					action: 'insert',
 					entity: 'class_attendance',
 					entity_id: newAttendance.id,
-					flag_name: `create class attendance for user: ${member?.name || newAttendance.member_id}`,
+					flag_name: `create class attendance for user: ${member?.name || newAttendance.member_id}${finalStatus === 'waiting_list' ? ' - added to waiting list' : ''}`,
 					user_name: req.user?.name || 'system',
 					user_email: req.user?.email || null,
 					user_id: req.user?.id ? String(req.user?.id) : null,
 					request_body: req.body,
 					ip_address: getClientIp(req),
 					user_agent: getUserAgent(req),
-					message: `Created class attendance for user: ${member?.name || newAttendance.member_id} successfully`,
+					message: `Created class attendance for user: ${member?.name || newAttendance.member_id}${finalStatus === 'waiting_list' ? ` in waiting list position ${waitingListPosition}` : ''} successfully`,
 					response_data: newAttendance,
 				},
 				statusCode: 201
@@ -977,24 +1213,104 @@ export const classAttendanceController = {
 			const auth_user_id = req.user?.id ? String(req.user?.id) : null;
 			const nowUtc = new Date();
 			const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+			
+			const newClassId = req.body.class_id || existing.class_id;
+			const newStatus = req.body.status || existing.status;
+			let responseMessage = 'Attendance updated successfully';
+			let promoted = null;
+			
+			// Validasi kuota jika status akan diubah ke 'booked' atau class_id berubah
+			const statusChangingToBooked = (newStatus === 'booked' || newStatus.toLowerCase() === 'booked') && existing.status !== 'booked';
+			const classIdChanged = req.body.class_id && Number(req.body.class_id) !== existing.class_id;
+			
+			if (statusChangingToBooked || (classIdChanged && (newStatus === 'booked' || newStatus.toLowerCase() === 'booked'))) {
+				// Ambil data class untuk validasi kuota
+				const kelas = await prisma.class.findUnique({
+					where: { id: Number(newClassId) },
+					include: { 
+						event_plan: true, 
+						attendances: {
+							where: {
+								deleted_at: null,
+								// Exclude current attendance from count
+								id: { not: Number(req.params.id) }
+							}
+						}
+					}
+				});
+
+				if (!kelas) {
+					return await logAndRespond({
+						res,
+						success: false,
+						message: 'Class not found',
+						data: null,
+						logParams: {
+							action: 'update',
+							entity: 'class_attendance',
+							entity_id: req.params.id,
+							flag_name: `update class attendance failed - class not found`,
+							user_name: req.user?.name || 'system',
+							user_email: req.user?.email || null,
+							user_id: req.user?.id ? String(req.user?.id) : null,
+							request_body: req.body,
+							ip_address: getClientIp(req),
+							user_agent: getUserAgent(req),
+							message: `Update class attendance failed: class with id ${newClassId} not found`,
+						},
+						statusCode: 404
+					});
+				}
+
+				// Hitung jumlah attendance yang sudah booked atau checked_in
+				const totalBooked = kelas.attendances.filter(a => a.status === 'booked' || a.status === 'checked_in').length;
+				const maxVisitor = kelas.event_plan.max_visitor;
+				const isFull = totalBooked >= maxVisitor;
+
+				// Jika kelas penuh, ubah status ke waiting_list
+				if (isFull) {
+					const waitingListCount = kelas.attendances.filter(a => a.status === 'waiting_list').length;
+					const waitingListPosition = waitingListCount + 1;
+					req.body.status = 'waiting_list';
+					req.body.waiting_list_position = waitingListPosition;
+					responseMessage = `The class is full (${totalBooked}/${maxVisitor}). The member has been moved to the waiting list at position #${waitingListPosition}`;
+				} else {
+					// Clear waiting_list_position jika ada slot
+					req.body.waiting_list_position = null;
+				}
+			}
+
 			const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
 			const updated = await classAttendanceRepository.update(req.params.id, data);
+
+			// If status changed to cancelled from booked/checked_in, try to promote from waiting list
+			if (req.body.status === 'cancelled' && ['booked', 'checked_in'].includes(existing.status)) {
+				promoted = await promoteFromWaitingList(updated.class_id, req);
+				if (promoted) {
+					responseMessage = `Attendance updated successfully. Member dari waiting list telah dipromosikan.`;
+				}
+			}
 
 			const changes = {
 				before: existing,
 				after: updated,
 			};
 			const member = await prisma.user.findUnique({ where: { id: updated.member_id } });
+			
 			return await logAndRespond({
 				res,
 				success: true,
-				message: 'Attendance updated successfully',
-				data: updated,
+				message: responseMessage,
+				data: {
+					...updated,
+					promoted: promoted ? { member_id: promoted.member_id, attendance_id: promoted.id } : null,
+					is_waiting_list: updated.status === 'waiting_list'
+				},
 				logParams: {
 					action: 'update',
 					entity: 'class_attendance',
 					entity_id: updated.id,
-					flag_name: `update class attendance for user: ${member?.name || updated.member_id}`,
+					flag_name: `update class attendance for user: ${member?.name || updated.member_id}${promoted ? ' - waiting list promoted' : ''}${updated.status === 'waiting_list' ? ' - to waiting list' : ''}`,
 					user_name: req.user?.name || 'system',
 					user_email: req.user?.email || null,
 					user_id: req.user?.id ? String(req.user?.id) : null,
@@ -1002,7 +1318,7 @@ export const classAttendanceController = {
 					changes,
 					ip_address: getClientIp(req),
 					user_agent: getUserAgent(req),
-					message: `Updated class attendance for user: ${member?.name || updated.member_id} successfully`,
+					message: `Updated class attendance for user: ${member?.name || updated.member_id} successfully${promoted ? `, promoted member ${promoted.member_id}` : ''}${updated.status === 'waiting_list' ? ` to waiting list position ${updated.waiting_list_position}` : ''}`,
 					response_data: updated,
 				},
 				statusCode: 200
@@ -1056,27 +1372,46 @@ export const classAttendanceController = {
 				});
 			}
 
+			// Simpan class_id dan status sebelum delete untuk promosi waiting list
+			const classId = existing.class_id;
+			const wasBookedOrCheckedIn = existing.status === 'booked' || existing.status === 'checked_in';
+
 			await classAttendanceRepository.softDelete(req.params.id, req.user?.id || 'system');
 			const member = await prisma.user.findUnique({ where: { id: existing.member_id } });
+			
+			// Jika attendance yang dihapus statusnya booked/checked_in, promosikan dari waiting list
+			let promoted = null;
+			let responseMessage = 'Attendance deleted';
+			if (wasBookedOrCheckedIn) {
+				promoted = await promoteFromWaitingList(classId, req);
+				if (promoted) {
+					responseMessage = 'Attendance deleted successfully. Member dari waiting list telah dipromosikan.';
+				}
+			}
 			
 			return await logAndRespond({
 				res,
 				success: true,
-				message: 'Attendance deleted',
-				data: null,
+				message: responseMessage,
+				data: promoted ? { 
+					promoted: {
+						member_id: promoted.member_id,
+						attendance_id: promoted.id
+					}
+				} : null,
 				logParams: {
 					action: 'delete',
 					entity: 'class_attendance',
 					entity_id: req.params.id,
-					flag_name: `delete class attendance for user: ${member?.name || existing.member_id}`,
+					flag_name: `delete class attendance for user: ${member?.name || existing.member_id}${promoted ? ' - waiting list promoted' : ''}`,
 					user_name: req.user?.name || 'system',
 					user_email: req.user?.email || null,
 					user_id: req.user?.id ? String(req.user?.id) : null,
 					request_body: { id: req.params.id, deleted_at: new Date(), deleted_by: req.user?.id ? String(req.user?.id) : 'system' },
 					ip_address: getClientIp(req),
 					user_agent: getUserAgent(req),
-					message: `Class attendance soft deleted successfully`,
-					response_data: { id: req.params.id, deleted_at: new Date() }
+					message: `Class attendance soft deleted successfully${promoted ? `, promoted member ${promoted.member_id} from waiting list` : ''}`,
+					response_data: { id: req.params.id, deleted_at: new Date(), promoted: promoted ? promoted.id : null }
 				},
 				statusCode: 200
 			});

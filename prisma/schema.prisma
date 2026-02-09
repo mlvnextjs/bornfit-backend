@@ -341,7 +341,8 @@ model ClassAttendance {
   class_id                Int
   member_id               Int
   checked_in_at           DateTime?
-  status                  String   // booked, checked_in, cancelled
+  status                  String   // booked, checked_in, cancelled, waiting_list
+  waiting_list_position   Int?     // Position in waiting list (null if not in waiting list)
   deleted_at              DateTime?
   deleted_by              String?
   created_at              DateTime @default(now())
