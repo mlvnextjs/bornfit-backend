@@ -1,4 +1,7 @@
 import * as staffScheduleRepository from './staffschedule.repository.js';
+import { logAndRespond } from '../../utils/logAndRespond.js';
+import { getClientIp, getUserAgent } from '../../utils/auditLogger.js';
+import { cleanPrismaError } from '../../utils/apiResponse.js';
 
 /**
  * Get all staff schedules with pagination and filters
@@ -18,16 +21,46 @@ export async function getAllStaffSchedules(req, res) {
     
     const result = await staffScheduleRepository.findAllStaffSchedules(page, limit, filters);
     
-    res.json({
+    return await logAndRespond({
+      res,
       success: true,
+      message: 'Staff schedules fetched successfully',
       data: result,
+      logParams: {
+        action: 'fetch',
+        entity: 'staff_schedule',
+        entity_id: null,
+        flag_name: 'fetch all staff schedules',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.query,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Fetched ${result.schedules?.length || 0} staff schedules`,
+      },
+      statusCode: 200
     });
   } catch (error) {
-    console.error('Error getting staff schedules:', error);
-    res.status(500).json({
+    return await logAndRespond({
+      res,
       success: false,
-      message: 'Error getting staff schedules',
-      error: error.message,
+      message: cleanPrismaError(error),
+      data: null,
+      logParams: {
+        action: 'fetch',
+        entity: 'staff_schedule',
+        entity_id: null,
+        flag_name: 'fetch all staff schedules failed',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.query,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Error fetching staff schedules: ${cleanPrismaError(error)}`,
+      },
+      statusCode: 500
     });
   }
 }
@@ -41,22 +74,69 @@ export async function getStaffScheduleById(req, res) {
     const schedule = await staffScheduleRepository.findStaffScheduleById(id);
     
     if (!schedule) {
-      return res.status(404).json({
+      return await logAndRespond({
+        res,
         success: false,
         message: 'Schedule not found',
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'staff_schedule',
+          entity_id: id,
+          flag_name: 'fetch staff schedule failed - not found',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.params,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Staff schedule not found for ID: ${id}`,
+        },
+        statusCode: 404
       });
     }
     
-    res.json({
+    return await logAndRespond({
+      res,
       success: true,
+      message: 'Staff schedule fetched successfully',
       data: schedule,
+      logParams: {
+        action: 'fetch',
+        entity: 'staff_schedule',
+        entity_id: id,
+        flag_name: 'fetch staff schedule',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.params,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: 'Staff schedule fetched successfully',
+        response_data: schedule,
+      },
+      statusCode: 200
     });
   } catch (error) {
-    console.error('Error getting schedule:', error);
-    res.status(500).json({
+    return await logAndRespond({
+      res,
       success: false,
-      message: 'Error getting schedule',
-      error: error.message,
+      message: cleanPrismaError(error),
+      data: null,
+      logParams: {
+        action: 'fetch',
+        entity: 'staff_schedule',
+        entity_id: req.params.id,
+        flag_name: 'fetch staff schedule failed',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.params,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Error fetching staff schedule: ${cleanPrismaError(error)}`,
+      },
+      statusCode: 500
     });
   }
 }
@@ -75,16 +155,46 @@ export async function getSchedulesByStaffId(req, res) {
       end_date
     );
     
-    res.json({
+    return await logAndRespond({
+      res,
       success: true,
+      message: 'Staff schedules fetched successfully',
       data: schedules,
+      logParams: {
+        action: 'fetch',
+        entity: 'staff_schedule',
+        entity_id: null,
+        flag_name: `fetch schedules for staff ${staffId}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: { ...req.params, ...req.query },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Fetched ${schedules.length} schedules for staff ${staffId}`,
+      },
+      statusCode: 200
     });
   } catch (error) {
-    console.error('Error getting staff schedules:', error);
-    res.status(500).json({
+    return await logAndRespond({
+      res,
       success: false,
-      message: 'Error getting staff schedules',
-      error: error.message,
+      message: cleanPrismaError(error),
+      data: null,
+      logParams: {
+        action: 'fetch',
+        entity: 'staff_schedule',
+        entity_id: null,
+        flag_name: 'fetch staff schedules failed',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: { ...req.params, ...req.query },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Error fetching staff schedules: ${cleanPrismaError(error)}`,
+      },
+      statusCode: 500
     });
   }
 }
@@ -97,9 +207,25 @@ export async function getSchedulesByDateRange(req, res) {
     const { start_date, end_date } = req.query;
     
     if (!start_date || !end_date) {
-      return res.status(400).json({
+      return await logAndRespond({
+        res,
         success: false,
         message: 'start_date and end_date are required',
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'staff_schedule',
+          entity_id: null,
+          flag_name: 'fetch schedules by date range failed - missing dates',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: 'Missing required parameters: start_date and end_date',
+        },
+        statusCode: 400
       });
     }
     
@@ -111,16 +237,46 @@ export async function getSchedulesByDateRange(req, res) {
       staffIds
     );
     
-    res.json({
+    return await logAndRespond({
+      res,
       success: true,
+      message: 'Schedules fetched successfully',
       data: schedules,
+      logParams: {
+        action: 'fetch',
+        entity: 'staff_schedule',
+        entity_id: null,
+        flag_name: 'fetch schedules by date range',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.query,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Fetched ${schedules.length} schedules from ${start_date} to ${end_date}`,
+      },
+      statusCode: 200
     });
   } catch (error) {
-    console.error('Error getting schedules by date range:', error);
-    res.status(500).json({
+    return await logAndRespond({
+      res,
       success: false,
-      message: 'Error getting schedules by date range',
-      error: error.message,
+      message: cleanPrismaError(error),
+      data: null,
+      logParams: {
+        action: 'fetch',
+        entity: 'staff_schedule',
+        entity_id: null,
+        flag_name: 'fetch schedules by date range failed',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.query,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Error fetching schedules by date range: ${cleanPrismaError(error)}`,
+      },
+      statusCode: 500
     });
   }
 }
@@ -133,6 +289,9 @@ export async function createStaffSchedule(req, res) {
     const auth_user_id = req.user?.id ? String(req.user?.id) : null;
     const nowUtc = new Date();
     const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+    let {start_time, end_time} = req.body;
+    start_time = new Date(new Date(start_time).getTime() + 7 * 60 * 60 * 1000);
+    end_time = new Date(new Date(end_time).getTime() + 7 * 60 * 60 * 1000);
     
     const data = {
       ...req.body,
@@ -140,21 +299,53 @@ export async function createStaffSchedule(req, res) {
       updated_by: auth_user_id,
       created_at: nowWib,
       updated_at: nowWib,
+      start_time,
+      end_time,
     };
     
     const schedule = await staffScheduleRepository.createStaffSchedule(data);
     
-    res.status(201).json({
+    return await logAndRespond({
+      res,
       success: true,
       message: 'Staff schedule created successfully',
       data: schedule,
+      logParams: {
+        action: 'insert',
+        entity: 'staff_schedule',
+        entity_id: schedule.id,
+        flag_name: `create ${schedule.schedule_type} schedule for staff ${schedule.staff?.name || schedule.staff_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: auth_user_id,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: 'Staff schedule created successfully',
+        response_data: schedule,
+      },
+      statusCode: 201
     });
   } catch (error) {
-    console.error('Error creating staff schedule:', error);
-    res.status(500).json({
+    return await logAndRespond({
+      res,
       success: false,
-      message: 'Error creating staff schedule',
-      error: error.message,
+      message: cleanPrismaError(error),
+      data: null,
+      logParams: {
+        action: 'insert',
+        entity: 'staff_schedule',
+        entity_id: null,
+        flag_name: 'create staff schedule failed',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Error creating staff schedule: ${cleanPrismaError(error)}`,
+      },
+      statusCode: 500
     });
   }
 }
@@ -165,10 +356,34 @@ export async function createStaffSchedule(req, res) {
 export async function updateStaffSchedule(req, res) {
   try {
     const { id } = req.params;
-    const adminEmail = req.user?.email || 'system';
     const auth_user_id = req.user?.id ? String(req.user?.id) : null;
     const nowUtc = new Date();
     const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+    
+    // Get existing schedule for logging
+    const existingSchedule = await staffScheduleRepository.findStaffScheduleById(id);
+    if (!existingSchedule) {
+      return await logAndRespond({
+        res,
+        success: false,
+        message: 'Schedule not found',
+        data: null,
+        logParams: {
+          action: 'update',
+          entity: 'staff_schedule',
+          entity_id: id,
+          flag_name: 'update staff schedule failed - not found',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: req.body,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Staff schedule not found for ID: ${id}`,
+        },
+        statusCode: 404
+      });
+    }
     
     const data = {
       ...req.body,
@@ -178,17 +393,53 @@ export async function updateStaffSchedule(req, res) {
     
     const schedule = await staffScheduleRepository.updateStaffSchedule(id, data);
     
-    res.json({
+    const changes = {
+      before: existingSchedule,
+      after: schedule,
+    };
+    
+    return await logAndRespond({
+      res,
       success: true,
       message: 'Staff schedule updated successfully',
       data: schedule,
+      logParams: {
+        action: 'update',
+        entity: 'staff_schedule',
+        entity_id: schedule.id,
+        flag_name: `update ${schedule.schedule_type} schedule for staff ${schedule.staff?.name || schedule.staff_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: auth_user_id,
+        request_body: req.body,
+        changes,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: 'Staff schedule updated successfully',
+        response_data: schedule,
+      },
+      statusCode: 200
     });
   } catch (error) {
-    console.error('Error updating staff schedule:', error);
-    res.status(500).json({
+    return await logAndRespond({
+      res,
       success: false,
-      message: 'Error updating staff schedule',
-      error: error.message,
+      message: cleanPrismaError(error),
+      data: null,
+      logParams: {
+        action: 'update',
+        entity: 'staff_schedule',
+        entity_id: req.params.id,
+        flag_name: 'update staff schedule failed',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.body,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Error updating staff schedule: ${cleanPrismaError(error)}`,
+      },
+      statusCode: 500
     });
   }
 }
@@ -199,19 +450,76 @@ export async function updateStaffSchedule(req, res) {
 export async function deleteStaffSchedule(req, res) {
   try {
     const { id } = req.params;
+    const auth_user_id = req.user?.id ? String(req.user?.id) : null;
+    
+    // Get existing schedule for logging
+    const existingSchedule = await staffScheduleRepository.findStaffScheduleById(id);
+    if (!existingSchedule) {
+      return await logAndRespond({
+        res,
+        success: false,
+        message: 'Schedule not found',
+        data: null,
+        logParams: {
+          action: 'delete',
+          entity: 'staff_schedule',
+          entity_id: id,
+          flag_name: 'delete staff schedule failed - not found',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: auth_user_id,
+          request_body: { id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Staff schedule not found for ID: ${id}`,
+        },
+        statusCode: 404
+      });
+    }
     
     await staffScheduleRepository.deleteStaffSchedule(id);
     
-    res.json({
+    return await logAndRespond({
+      res,
       success: true,
       message: 'Staff schedule deleted successfully',
+      data: null,
+      logParams: {
+        action: 'delete',
+        entity: 'staff_schedule',
+        entity_id: id,
+        flag_name: `delete ${existingSchedule.schedule_type} schedule for staff ${existingSchedule.staff?.name || existingSchedule.staff_id}`,
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: auth_user_id,
+        request_body: { id },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: 'Staff schedule deleted successfully',
+        response_data: { id, deleted_at: new Date() },
+      },
+      statusCode: 200
     });
   } catch (error) {
-    console.error('Error deleting staff schedule:', error);
-    res.status(500).json({
+    return await logAndRespond({
+      res,
       success: false,
-      message: 'Error deleting staff schedule',
-      error: error.message,
+      message: cleanPrismaError(error),
+      data: null,
+      logParams: {
+        action: 'delete',
+        entity: 'staff_schedule',
+        entity_id: req.params.id,
+        flag_name: 'delete staff schedule failed',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: { id: req.params.id },
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Error deleting staff schedule: ${cleanPrismaError(error)}`,
+      },
+      statusCode: 500
     });
   }
 }
@@ -223,16 +531,46 @@ export async function getAllStaffMembers(req, res) {
   try {
     const staff = await staffScheduleRepository.getAllStaffMembers();
     
-    res.json({
+    return await logAndRespond({
+      res,
       success: true,
+      message: 'Staff members fetched successfully',
       data: staff,
+      logParams: {
+        action: 'fetch',
+        entity: 'staff_member',
+        entity_id: null,
+        flag_name: 'fetch all staff members',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.query,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Fetched ${staff.length} staff members`,
+      },
+      statusCode: 200
     });
   } catch (error) {
-    console.error('Error getting staff members:', error);
-    res.status(500).json({
+    return await logAndRespond({
+      res,
       success: false,
-      message: 'Error getting staff members',
-      error: error.message,
+      message: cleanPrismaError(error),
+      data: null,
+      logParams: {
+        action: 'fetch',
+        entity: 'staff_member',
+        entity_id: null,
+        flag_name: 'fetch all staff members failed',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.query,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Error fetching staff members: ${cleanPrismaError(error)}`,
+      },
+      statusCode: 500
     });
   }
 }
@@ -246,9 +584,25 @@ export async function getCombinedSchedule(req, res) {
     const { start_date, end_date } = req.query;
     
     if (!start_date || !end_date) {
-      return res.status(400).json({
+      return await logAndRespond({
+        res,
         success: false,
         message: 'start_date and end_date are required',
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'combined_schedule',
+          entity_id: null,
+          flag_name: 'fetch combined schedule failed - missing dates',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: req.query,
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: 'Missing required parameters: start_date and end_date',
+        },
+        statusCode: 400
       });
     }
     
@@ -266,16 +620,46 @@ export async function getCombinedSchedule(req, res) {
       staffIds
     );
     
-    res.json({
+    return await logAndRespond({
+      res,
       success: true,
+      message: 'Combined schedule fetched successfully',
       data: schedules,
+      logParams: {
+        action: 'fetch',
+        entity: 'combined_schedule',
+        entity_id: null,
+        flag_name: 'fetch combined schedule',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.query,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Fetched ${schedules.length} combined schedules from ${start_date} to ${end_date}`,
+      },
+      statusCode: 200
     });
   } catch (error) {
-    console.error('Error getting combined schedule:', error);
-    res.status(500).json({
+    return await logAndRespond({
+      res,
       success: false,
-      message: 'Error getting combined schedule',
-      error: error.message,
+      message: cleanPrismaError(error),
+      data: null,
+      logParams: {
+        action: 'fetch',
+        entity: 'combined_schedule',
+        entity_id: null,
+        flag_name: 'fetch combined schedule failed',
+        user_name: req.user?.name || 'system',
+        user_email: req.user?.email || null,
+        user_id: req.user?.id ? String(req.user?.id) : null,
+        request_body: req.query,
+        ip_address: getClientIp(req),
+        user_agent: getUserAgent(req),
+        message: `Error fetching combined schedule: ${cleanPrismaError(error)}`,
+      },
+      statusCode: 500
     });
   }
 }

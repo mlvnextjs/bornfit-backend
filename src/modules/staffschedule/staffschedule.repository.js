@@ -18,7 +18,9 @@ export async function createStaffSchedule(data) {
       status: data.status || 'scheduled',
       is_recurring: data.is_recurring || false,
       recurrence_pattern: data.recurrence_pattern || null,
+      created_at: data.created_at || new Date(),
       created_by: data.created_by || null,
+      updated_at: data.updated_at || new Date(),
       updated_by: data.updated_by || null,
     },
     include: {
@@ -326,6 +328,15 @@ export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
     },
   };
   
+  // Add staff filter for PT sessions if specified
+  if (staffIds && Array.isArray(staffIds) && staffIds.length > 0) {
+    ptBookingWhere.personal_trainer_session = {
+      user_pt_id: {
+        in: staffIds.map(id => Number(id)),
+      },
+    };
+  }
+  
   const ptBookings = await prisma.pTSessionBooking.findMany({
     where: ptBookingWhere,
     include: {
@@ -368,6 +379,13 @@ export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
     is_recurring: false,
   };
   
+  // Add instructor filter for classes if specified
+  if (staffIds && Array.isArray(staffIds) && staffIds.length > 0) {
+    classWhere.instructor_id = {
+      in: staffIds.map(id => Number(id)),
+    };
+  }
+  
   const classes = await prisma.class.findMany({
     where: classWhere,
     include: {
@@ -403,6 +421,12 @@ export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
 
   // Add manual schedules
   manualSchedules.forEach(schedule => {
+    // Skip if staff relation is missing
+    if (!schedule.staff) {
+      console.warn(`Manual schedule ${schedule.id} has no staff relation`);
+      return;
+    }
+    
     result.push({
       id: `manual-${schedule.id}`,
       source: 'manual',
@@ -425,14 +449,18 @@ export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
 
   // Add PT Session Bookings
   ptBookings.forEach(booking => {
+    // Skip if required relations are missing
+    if (!booking.personal_trainer_session || 
+        !booking.personal_trainer_session.user_pt || 
+        !booking.personal_trainer_session.user_member || 
+        !booking.personal_trainer_session.pt_session_plan) {
+      console.warn(`PT booking ${booking.id} has missing relations`);
+      return;
+    }
+    
     const pt = booking.personal_trainer_session.user_pt;
     const member = booking.personal_trainer_session.user_member;
     const plan = booking.personal_trainer_session.pt_session_plan;
-    
-    // Filter by staff if specified
-    if (staffIds && staffIds.length > 0 && !staffIds.includes(pt.id)) {
-      return;
-    }
     
     const startTime = new Date(booking.booking_time);
     const endTime = new Date(startTime.getTime() + (plan.minutes_per_session * 60000));
@@ -462,12 +490,13 @@ export async function getCombinedSchedule(startDate, endDate, staffIds = null) {
 
   // Add Class Sessions
   classes.forEach(cls => {
-    const instructor = cls.instructor;
-    
-    // Filter by staff if specified
-    if (staffIds && staffIds.length > 0 && !staffIds.includes(instructor.id)) {
+    // Skip if required relations are missing
+    if (!cls.instructor || !cls.event_plan) {
+      console.warn(`Class ${cls.id} has missing relations`);
       return;
     }
+    
+    const instructor = cls.instructor;
     
     result.push({
       id: `class-${cls.id}`,
