@@ -268,6 +268,47 @@ export const checkinPTSessionController = {
       });
 
       if (!membership) {
+        // Cek apakah ada membership dengan status pending
+        const pendingMembership = await prisma.membership.findFirst({
+          where: { 
+            user_id: user.id, 
+            is_active: false,
+            status: 'pending'
+          }
+        });
+
+        // Jika ada membership pending, cek apakah tanggal hari ini dalam rentang start_date - end_date
+        if (pendingMembership) {
+          const nowUtc = new Date();
+          const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+          const startDate = new Date(pendingMembership.start_date);
+          const endDate = new Date(pendingMembership.end_date);
+
+          // Cek apakah hari ini dalam rentang membership
+          if (nowWib >= startDate && nowWib <= endDate) {
+            return await logAndRespond({
+              res,
+              success: false,
+              message: 'Check-in Failed\nYour membership is not active yet.\nCurrent status: "Pending". Please contact the admin for further assistance.',
+              data: null,
+              logParams: {
+                action: 'checkin',
+                entity: 'checkin',
+                entity_id: req.params.id,
+                flag_name: 'checkin - membership status pending',
+                user_name: req.user?.name || 'system',
+                user_email: req.user?.email || null,
+                user_id: auth_user_id,
+                request_body: { ...req.body },
+                ip_address: getClientIp(req),
+                user_agent: getUserAgent(req),
+                message: `Checkin Failed - Membership status is pending`,
+              },
+              statusCode: 400
+            });
+          }
+        }
+
         return await logAndRespond({
           res,
           success: false,
