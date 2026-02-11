@@ -309,6 +309,84 @@ export const checkinPTSessionController = {
           }
         }
 
+        const expiredMembership = await prisma.membership.findFirst({
+          where: { 
+            user_id: user.id,
+            is_active: false
+          },
+          orderBy: {
+            end_date: 'desc'
+          }
+        });
+
+        if (expiredMembership) {
+          const nowUtc = new Date();
+          const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+          const endDate = new Date(expiredMembership.end_date);
+          
+          // Hitung selisih hari antara sekarang dan end_date
+          const diffTime = nowWib - endDate;
+          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+          const expiredDateFormatted = endDate.toLocaleDateString('en-GB', { 
+              day: 'numeric', 
+              month: 'long', 
+              year: 'numeric' 
+          });
+
+          return await logAndRespond({
+            res,
+            success: false,
+            message: `Check-in Failed\nYour membership has expired ${diffDays} day${diffDays > 1 ? 's' : ''} ago on ${expiredDateFormatted}.\nPlease renew your membership to continue access.`,
+            data: null,
+            logParams: {
+              action: 'checkin',
+              entity: 'checkin',
+              entity_id: req.params.id,
+              flag_name: 'checkin - membership recently expired',
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: auth_user_id,
+              request_body: { ...req.body },
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: `Checkin Failed - Membership expired ${diffDays} days ago on ${expiredDateFormatted}`,
+            },
+            statusCode: 400
+          });
+
+          // Logic Jika end_date sudah lewat tapi masih dalam 2 minggu (14 hari)
+          /*if (diffDays > 0 && diffDays <= 14) {
+            // Format tanggal expired: 10 February 2026
+            const expiredDateFormatted = endDate.toLocaleDateString('en-GB', { 
+              day: 'numeric', 
+              month: 'long', 
+              year: 'numeric' 
+            });
+
+            return await logAndRespond({
+              res,
+              success: false,
+              message: `Check-in Failed\nYour membership has expired ${diffDays} day${diffDays > 1 ? 's' : ''} ago on ${expiredDateFormatted}.\nPlease renew your membership to continue access.`,
+              data: null,
+              logParams: {
+                action: 'checkin',
+                entity: 'checkin',
+                entity_id: req.params.id,
+                flag_name: 'checkin - membership recently expired',
+                user_name: req.user?.name || 'system',
+                user_email: req.user?.email || null,
+                user_id: auth_user_id,
+                request_body: { ...req.body },
+                ip_address: getClientIp(req),
+                user_agent: getUserAgent(req),
+                message: `Checkin Failed - Membership expired ${diffDays} days ago on ${expiredDateFormatted}`,
+              },
+              statusCode: 400
+            });
+          }*/
+        }
+
         return await logAndRespond({
           res,
           success: false,
