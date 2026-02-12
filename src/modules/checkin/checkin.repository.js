@@ -11,6 +11,12 @@ export const checkinRepository = {
     });
   },
 
+  findUserByQrCodeWithRole: async (qr_code, role = 'member') => {
+    return await prisma.user.findUnique({
+      where: { qr_code, role, is_deleted: false },
+    });
+  },
+
   findMembershipByUserId: async (user_id) => {
     return await prisma.membership.findFirst({
       where: { user_id },

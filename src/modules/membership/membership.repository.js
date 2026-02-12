@@ -57,4 +57,26 @@ export const membershipRepository = {
       } 
     });
   },
+
+  findPendingByUserId: async (user_id) => {
+    return await prisma.membership.findFirst({
+      where: { 
+        user_id: Number(user_id), 
+        is_active: false,
+        status: 'pending'
+      }
+    });
+  },
+
+  findRecentExpiredByUserId: async (user_id) => {
+    return await prisma.membership.findFirst({
+      where: { 
+        user_id: Number(user_id),
+        is_active: false
+      },
+      orderBy: {
+        end_date: 'desc'
+      }
+    });
+  },
 };

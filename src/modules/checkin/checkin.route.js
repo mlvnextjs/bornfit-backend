@@ -4,13 +4,10 @@ import { authenticateJWT, authorizeAdmin } from '../../../middlewares/auth.js';
 
 const router = express.Router();
 
-// GET semua riwayat checkin
 router.get('/', authenticateJWT, authorizeAdmin, checkinController.getAllCheckins);
-
-// GET riwayat checkin berdasarkan userId
 router.get('/user/:userId', authenticateJWT, checkinController.getCheckinsByUserId);
-
-// POST untuk user checkin (via QR code)
-router.post('/', checkinController.createCheckin);
+router.post('/', checkinController.createCheckin); // for barcode page (frontend)
+router.get('/latest-time/:userId', authenticateJWT, checkinController.getLatestCheckinTimeByUserId);
+router.post('/checkin', authenticateJWT, checkinController.checkin); // for check-in page (frontend)
 
 export default router;
