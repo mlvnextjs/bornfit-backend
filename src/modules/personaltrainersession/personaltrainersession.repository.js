@@ -244,4 +244,21 @@ export const personalTrainerSessionRepository = {
       orderBy: { created_at: 'desc' }
     });
   },
+
+  findLatestActiveByMemberId: async (user_member_id) => {
+    return await prisma.personalTrainerSession.findFirst({
+      where: { 
+        user_member_id: Number(user_member_id), 
+        is_deleted: false,
+        deleted_at: null,
+        status: 'active'
+      },
+      include: {
+        pt_session_plan: true,
+        user_member: true,
+        user_pt: true,
+      },
+      orderBy: { created_at: 'desc' }
+    });
+  },
 };
