@@ -72,11 +72,21 @@ export const userRepository = {
 
     // ambil semua data dulu
     const allUsers = await prisma.$queryRaw`
-      SELECT u.id, u.name, u.email, u.date_of_birth, u.phone
-      FROM membership m
-      JOIN "user" u ON u.id = m.user_id
-      WHERE EXTRACT(MONTH FROM u.date_of_birth) = ${month}
-      ORDER BY EXTRACT(DAY FROM u.date_of_birth) ASC
+      SELECT 
+        u.id, 
+        u.name, 
+        u.email, 
+        u.date_of_birth, 
+        u.phone
+      FROM "user" u
+      WHERE u.is_deleted = false
+        AND EXTRACT(MONTH FROM u.date_of_birth) = EXTRACT(MONTH FROM CURRENT_DATE)
+        AND EXISTS (
+          SELECT 1 
+          FROM membership m 
+          WHERE m.user_id = u.id
+        )
+      ORDER BY EXTRACT(DAY FROM u.date_of_birth) ASC;
     `;
 
     const total = allUsers.length;
