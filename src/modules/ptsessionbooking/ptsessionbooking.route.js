@@ -6,6 +6,7 @@ const router = express.Router();
 
 router.get('/', authenticateJWT, authorizeAdmin, ptsessionBookingController.getAll);
 router.get('/paginated', authenticateJWT, authorizeAdmin, ptsessionBookingController.getAllPaginated);
+router.get('/member/:user_member_id', authenticateJWT, authorizeAdmin, ptsessionBookingController.getByMemberId);
 router.get('/:id', authenticateJWT, authorizeAdmin, ptsessionBookingController.getById);
 router.post('/', authenticateJWT, authorizeAdmin, ptsessionBookingController.create);
 router.put('/:id', authenticateJWT, authorizeAdmin, ptsessionBookingController.update);

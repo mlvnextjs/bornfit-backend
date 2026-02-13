@@ -5,6 +5,7 @@ export const personalTrainerSessionRepository = {
       const skip = (page - 1) * limit;
       const where = {
         user_member_id: Number(user_member_id),
+        status: 'active',
         is_deleted: false,
         deleted_at: null,
         OR: [
@@ -183,7 +184,7 @@ export const personalTrainerSessionRepository = {
 
   findByMemberId: async (user_member_id, { page = 1, limit = 10 } = {}) => {
     const skip = (page - 1) * limit;
-    const where = { user_member_id: Number(user_member_id), is_deleted: false, deleted_at: null };
+    const where = { user_member_id: Number(user_member_id), is_deleted: false, deleted_at: null, status: 'active' };
     const sessions = await prisma.personalTrainerSession.findMany({
       where,
       skip,
@@ -252,6 +253,22 @@ export const personalTrainerSessionRepository = {
         is_deleted: false,
         deleted_at: null,
         status: 'active'
+      },
+      include: {
+        pt_session_plan: true,
+        user_member: true,
+        user_pt: true,
+      },
+      orderBy: { created_at: 'desc' }
+    });
+  },
+  
+  findLatestByMemberId: async (user_member_id) => {
+    return await prisma.personalTrainerSession.findFirst({
+      where: { 
+        user_member_id: Number(user_member_id), 
+        is_deleted: false,
+        deleted_at: null,
       },
       include: {
         pt_session_plan: true,

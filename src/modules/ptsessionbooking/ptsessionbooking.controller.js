@@ -935,4 +935,53 @@ export const ptsessionBookingController = {
       });
     }
   },
-};
+  
+  getByMemberId: async (req, res) => {
+    try {
+      const { user_member_id } = req.params;
+      const bookings = await ptsessionBookingRepository.findByMemberId(user_member_id);
+      
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'PT session bookings fetched successfully',
+        data: { bookings },
+        logParams: {
+          action: 'fetch',
+          entity: 'pt_session_booking',
+          entity_id: null,
+          flag_name: `fetch PT session bookings for member ${user_member_id}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { user_member_id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `PT session bookings fetched successfully for member ${user_member_id}`,
+        },
+        statusCode: 200
+      });
+    } catch (err) {
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'pt_session_booking',
+          entity_id: null,
+          flag_name: 'fetch PT session bookings by member failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { user_member_id: req.params.user_member_id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch PT session bookings by member: ${err.message}`,
+        },
+        statusCode: 500
+      });
+    }
+  },
+}

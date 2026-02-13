@@ -149,6 +149,7 @@ export const ptsessionBookingRepository = {
   findByPTSessionIDStatus: async (pt_session_id, status) => {
     return await prisma.pTSessionBooking.count({
       where: {
+        deleted_at: null,
         personal_trainer_session_id: Number(pt_session_id),
         AND: [
           { status: { in: status } }
@@ -193,5 +194,26 @@ export const ptsessionBookingRepository = {
       hasNext: skip + bookings.length < total,
       hasPrev: page > 1
     };
+  },
+  
+  findByMemberId: async (user_member_id) => {
+    return await prisma.pTSessionBooking.findMany({
+      where: {
+        deleted_at: null,
+        personal_trainer_session: {
+          user_member_id: parseInt(user_member_id)
+        }
+      },
+      include: {
+        personal_trainer_session: {
+          include: {
+            user_pt: true,
+            pt_session_plan: true,
+            user_member: true,
+          },
+        },
+      },
+      orderBy: { booking_time: 'desc' }
+    });
   },
 };

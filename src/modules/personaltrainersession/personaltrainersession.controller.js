@@ -235,6 +235,90 @@ export const personalTrainerSessionController = {
       });
     }
   },
+  
+  getLatestByMemberId: async (req, res) => {
+    try {
+      const { user_member_id } = req.params;
+      const session = await personalTrainerSessionRepository.findLatestByMemberId(user_member_id);
+      
+      if (!session) {
+        return await logAndRespond({
+          res,
+          success: false,
+          message: 'No PT session found for this member',
+          data: null,
+          logParams: {
+            action: 'fetch',
+            entity: 'personal_trainer_session',
+            entity_id: null,
+            flag_name: 'fetch latest PT session failed - not found',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: { user_member_id },
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `No PT session found for member ID: ${user_member_id}`,
+          },
+          statusCode: 404
+        });
+      }
+
+      try {
+        const plan = session.pt_session_plan;
+        const totalBooking = await ptsessionBookingRepository.findByPTSessionIDStatus(session.id, ['booked', 'completed']);
+        session.remaining_session = plan ? plan.max_session - totalBooking : 0;
+        session.remaining_session = session.remaining_session < 0 ? 0 : session.remaining_session;
+      } catch (e) {
+        console.log("ERROR CALCULATING REMAINING SESSION:", e);
+      }
+
+      return await logAndRespond({
+        res,
+        success: true,
+        message: 'Latest PT session fetched',
+        data: session,
+        logParams: {
+          action: 'fetch',
+          entity: 'personal_trainer_session',
+          entity_id: session.id,
+          flag_name: `fetch latest PT session: ${session.name}`,
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { user_member_id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Latest PT session fetched successfully: ${session.name} for member ID: ${user_member_id}`,
+          response_data: session,
+        },
+        statusCode: 200
+      });
+
+    } catch (err) {
+      return await logAndRespond({
+        res,
+        success: false,
+        message: cleanPrismaError(err),
+        data: null,
+        logParams: {
+          action: 'fetch',
+          entity: 'personal_trainer_session',
+          entity_id: null,
+          flag_name: 'fetch latest PT session failed',
+          user_name: req.user?.name || 'system',
+          user_email: req.user?.email || null,
+          user_id: req.user?.id ? String(req.user?.id) : null,
+          request_body: { user_member_id: req.params.user_member_id },
+          ip_address: getClientIp(req),
+          user_agent: getUserAgent(req),
+          message: `Failed to fetch latest PT session: ${err.message}`,
+        },
+        statusCode: 500
+      });
+    }
+  },
+  
   getById: async (req, res) => {
     try {
       const session = await personalTrainerSessionRepository.findById(req.params.id);
