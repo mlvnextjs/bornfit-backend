@@ -102,6 +102,28 @@ export const classPurchaseRepository = {
     };
   },
 
+  findByUserAndClass: async (user_id, class_id) => {
+    const where = {
+      deleted_at: null,
+      user_id: Number(user_id),
+      class_id: Number(class_id)
+    };
+    return await prisma.classPurchase.findMany({
+      where,
+      include: {
+        user: true,
+        class: {
+          include: {
+            event_plan: true,
+            instructor: true,
+            trainer: true
+          }
+        }
+      },
+      orderBy: { created_at: 'desc' }
+    });
+  },
+
   create: async (data) => {
     return await prisma.classPurchase.create({ data });
   },

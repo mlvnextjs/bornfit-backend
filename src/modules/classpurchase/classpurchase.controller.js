@@ -18,8 +18,34 @@ export const classPurchaseController = {
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 10;
       const search = req.query.search;
+      const user_id = req.query.user_id;
+      const class_id = req.query.class_id;
       let result;
-      if (search) {
+      
+      // Check if filtering by user_id and class_id
+      if (user_id && class_id) {
+        const purchases = await classPurchaseRepository.findByUserAndClass(user_id, class_id);
+        return await logAndRespond({
+          res,
+          success: true,
+          message: 'Class purchases filtered by user and class',
+          data: purchases,
+          logParams: {
+            action: 'fetch',
+            entity: 'class_purchase',
+            entity_id: null,
+            flag_name: `fetched class purchases by user and class`,
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: req.user?.id ? String(req.user?.id) : null,
+            request_body: req.query,
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Fetched class purchases by user_id: ${user_id}, class_id: ${class_id}`,
+          },
+          statusCode: 200
+        });
+      } else if (search) {
         result = await classPurchaseRepository.findBySearchPaginated(search, { page, limit });
       } else {
         result = await classPurchaseRepository.findAllPaginated({ page, limit });
