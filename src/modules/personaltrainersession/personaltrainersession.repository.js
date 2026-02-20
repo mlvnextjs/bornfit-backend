@@ -67,7 +67,7 @@ export const personalTrainerSessionRepository = {
     });
   },
 
-  findBySearchPaginated: async (search, { page = 1, limit = 10, status = null }) => {
+  findBySearchPaginated: async (search, { page = 1, limit = 10, status = null, userId = null }) => {
     const skip = (page - 1) * limit;
     const where = {
       is_deleted: false,
@@ -80,6 +80,9 @@ export const personalTrainerSessionRepository = {
     };
     if (status) {
       where.status = status;
+    }
+    if (userId) {
+      where.user_member_id = Number(userId);
     }
     const sessions = await prisma.personalTrainerSession.findMany({
       where,
@@ -154,11 +157,14 @@ export const personalTrainerSessionRepository = {
       });
   },
 
-  findAllPaginated: async ({page = 1, limit = 10, status = null }) => {
+  findAllPaginated: async ({page = 1, limit = 10, status = null, userId = null }) => {
     const skip = (page - 1) * limit;
     const where = { deleted_at: null }
     if (status) {
       where.status = status;
+    }
+    if (userId) {
+      where.user_member_id = Number(userId);
     }
     const sessions = await prisma.personalTrainerSession.findMany({
       skip,

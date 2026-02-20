@@ -1312,15 +1312,21 @@ export const membershipController = {
 
   getMembershipByMemberId: async (req, res) => {
     const userId = Number(req.params.userId);
+    const { allStatus } = req.query;
     try {
-      // Ambil semua membership user dengan status pending atau active
-      const memberships = await membershipRepository.findAll({
+      const queryOptions = {
         where: {
-          user_id: userId,
-          status: { in: ['pending', 'active'] }
+          user_id: userId
         },
         orderBy: { start_date: 'asc' }
-      });
+      };
+
+      // Jika allStatus tidak diset atau false, filter hanya pending & active
+      if (allStatus !== 'true' && allStatus !== '1') {
+        queryOptions.where.status = { in: ['pending', 'active'] };
+      }
+      
+      const memberships = await membershipRepository.findAll(queryOptions);
       // Enrich dengan membershipPlan dan user
       const enriched = await Promise.all(memberships.map(async (membership) => {
         membership.user = await userRepository.findById(membership.user_id);
@@ -1328,38 +1334,42 @@ export const membershipController = {
         return membership;
       }));
 
+      const statusMessage = allStatus === 'true' || allStatus === '1' 
+        ? 'all statuses' 
+        : 'pending & active';
+
       await logSuccess({
         action: 'fetch',
         entity: 'membership',
         entity_id: null,
-        flag_name: `get membership by member ID`,
+        flag_name: `get membership by member ID (${statusMessage})`,
         user_name: req.user?.name || 'system',
         user_email: req.user?.email || null,
         user_id: userId || null,
         request_body: req.body || null,
         ip_address: getClientIp(req),
         user_agent: getUserAgent(req),
-        message: `Get membership by member ID successfully`,
+        message: `Get membership by member ID successfully (${statusMessage})`,
         response_data: enriched,
       });
 
       return await logAndRespond({
         res,
         success: true,
-        message: 'Memberships (pending & active) fetched',
+        message: `Memberships (${statusMessage}) fetched`,
         data: enriched,
         logParams: {
           action: 'fetch',
           entity: 'membership',
           entity_id: null,
-          flag_name: 'get membership by member ID',
+          flag_name: `get membership by member ID (${statusMessage})`,
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: userId || null,
           request_body: req.params,
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
-          message: 'Get membership by member ID successfully',
+          message: `Get membership by member ID successfully (${statusMessage})`,
           response_data: enriched,
         },
         statusCode: 200

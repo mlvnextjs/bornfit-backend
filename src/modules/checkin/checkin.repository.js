@@ -34,6 +34,13 @@ export const checkinRepository = {
     return await prisma.checkin.findMany({
       where: { user_id },
       orderBy: { checkin_time: 'desc' },
+      include: { user: {
+          include: { memberships: {
+              include: { membershipPlan: true }
+            }
+          }
+        } 
+      },
     });
   },
   

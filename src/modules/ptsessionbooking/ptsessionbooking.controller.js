@@ -68,6 +68,7 @@ export const ptsessionBookingController = {
       const search = req.query.search;
       const bookingTimeFilter = req.query.bookingTimeFilter;
       const status = req.query.status;
+      const userId = req.query.userId;
 
       // Build booking time filter in controller
       let bookingTimeWhere = null;
@@ -140,9 +141,9 @@ export const ptsessionBookingController = {
 
       let result;
       if (search) {
-        result = await ptsessionBookingRepository.findBySearchPaginated(search, { page, limit, status, bookingTimeWhere });
+        result = await ptsessionBookingRepository.findBySearchPaginated(search, { page, limit, status, bookingTimeWhere, userId });
       } else {
-        result = await ptsessionBookingRepository.findAllPaginated({ page, limit, status, bookingTimeWhere });
+        result = await ptsessionBookingRepository.findAllPaginated({ page, limit, status, bookingTimeWhere, userId });
       }
       return await logAndRespond({
         res,

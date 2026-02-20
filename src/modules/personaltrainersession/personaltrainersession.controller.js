@@ -91,11 +91,12 @@ export const personalTrainerSessionController = {
       const limit = parseInt(req.query.limit) || 10;
       const search = req.query.search;
       const status = req.query.status;
+      const userId = req.query.userId;
       let result;
       if (search) {
-        result = await personalTrainerSessionRepository.findBySearchPaginated(search, { page, limit, status });
+        result = await personalTrainerSessionRepository.findBySearchPaginated(search, { page, limit, status, userId });
       } else {
-        result = await personalTrainerSessionRepository.findAllPaginated({ page, limit, status });
+        result = await personalTrainerSessionRepository.findAllPaginated({ page, limit, status, userId });
       }
       if (result.sessions) {
        for (const session of result.sessions) {

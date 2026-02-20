@@ -881,11 +881,12 @@ export const classAttendanceController = {
 			const page = parseInt(req.query.page) || 1;
 			const limit = parseInt(req.query.limit) || 10;
 			const search = req.query.search;
+			const userId = req.query.userId;
 			let result;
 			if (search) {
-				result = await classAttendanceRepository.findBySearchPaginated(search, { page, limit });
+				result = await classAttendanceRepository.findBySearchPaginated(search, { page, limit, userId });
 			} else {
-				result = await classAttendanceRepository.findAllPaginated({ page, limit });
+				result = await classAttendanceRepository.findAllPaginated({ page, limit, userId });
 			}
 			return await logAndRespond({
 				res,

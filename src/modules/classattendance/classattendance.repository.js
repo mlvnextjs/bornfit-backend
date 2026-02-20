@@ -70,9 +70,12 @@ export const classAttendanceRepository = {
 		return await prisma.classAttendance.delete({ where: { id: Number(id) } });
 	},
 
-	findAllPaginated: async ({ page = 1, limit = 10 }) => {
+	findAllPaginated: async ({ page = 1, limit = 10, userId = null }) => {
 		const skip = (page - 1) * limit;
 		const where = { deleted_at: null }
+		if (userId) {
+			where.member_id = Number(userId);
+		}
 		const attendances = await prisma.classAttendance.findMany({
 			skip,
 			take: limit,
@@ -100,7 +103,7 @@ export const classAttendanceRepository = {
 		};
 	},
 
-	findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
+	findBySearchPaginated: async (search, { page = 1, limit = 10, userId = null }) => {
       const skip = (page - 1) * limit;
       const where = {
 		deleted_at: null,
@@ -113,6 +116,9 @@ export const classAttendanceRepository = {
           { class: { trainer: { name: { contains: search, mode: 'insensitive' } } } },
         ]
       };
+	  if (userId) {
+		  where.member_id = Number(userId);
+	  }
       const attendances = await prisma.classAttendance.findMany({
         where,
         skip,

@@ -45,6 +45,8 @@ export const classPurchaseController = {
           },
           statusCode: 200
         });
+      } else if (user_id) {
+        result = await classPurchaseRepository.findByUserPaginated(user_id, { page, limit });
       } else if (search) {
         result = await classPurchaseRepository.findBySearchPaginated(search, { page, limit });
       } else {

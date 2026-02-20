@@ -124,6 +124,39 @@ export const classPurchaseRepository = {
     });
   },
 
+  findByUserPaginated: async (user_id, { page = 1, limit = 10 }) => {
+    const skip = (page - 1) * limit;
+    const where = {
+      deleted_at: null,
+      user_id: Number(user_id),
+    };
+    const purchases = await prisma.classPurchase.findMany({
+      where,
+      skip,
+      take: limit,
+      include: {
+        user: true,
+        class: {
+          include: {
+            event_plan: true,
+            instructor: true,
+            trainer: true
+          }
+        }
+      },
+      orderBy: { created_at: 'desc' }
+    });
+    const total = await prisma.classPurchase.count({ where });
+    return {
+      purchases,
+      total,
+      page,
+      limit,
+      hasNext: skip + purchases.length < total,
+      hasPrev: page > 1
+    };
+  },
+
   create: async (data) => {
     return await prisma.classPurchase.create({ data });
   },
