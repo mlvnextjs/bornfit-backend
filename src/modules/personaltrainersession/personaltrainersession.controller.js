@@ -690,7 +690,7 @@ export const personalTrainerSessionController = {
               
               // Auto-update status berdasarkan start_date dan end_date
               const now = new Date();
-              if (startDate > now) {
+              if (startDate > nowWib) {
                 // Start date di masa depan
                 data.status = 'pending';
               } else if (now > data.end_date) {
@@ -711,7 +711,7 @@ export const personalTrainerSessionController = {
               
               // Auto-update status berdasarkan start_date dan end_date
               const now = new Date();
-              if (startDate > now) {
+              if (startDate > nowWib) {
                 // Start date di masa depan
                 data.status = 'pending';
               } else if (now > data.end_date) {
