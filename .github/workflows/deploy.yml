@@ -30,6 +30,11 @@ jobs:
           pwd
           ls -la
 
+      - name: Debug SSH from GitHub
+        run: |
+          echo "Testing connection..."
+          nc -zv ${{ secrets.SSH_HOST }} 9022
+
       - name: Deploy via SCP
         uses: appleboy/scp-action@v0.1.7
         with:
