@@ -191,36 +191,35 @@ export const checkinController = {
         // Cek apakah ada membership dengan status pending
         const pendingMembership = await membershipRepository.findPendingByUserId(user.id);
 
-        // Jika ada membership pending, cek apakah tanggal hari ini dalam rentang start_date - end_date
+        // Jika ada membership pending, langsung return karena statusnya belum active
         if (pendingMembership) {
-          const nowUtc = new Date();
-          const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
           const startDate = new Date(pendingMembership.start_date);
-          const endDate = new Date(pendingMembership.end_date);
+          const startDateFormatted = startDate.toLocaleDateString('en-GB', { 
+            day: 'numeric', 
+            month: 'long', 
+            year: 'numeric' 
+          });
 
-          // Cek apakah hari ini dalam rentang membership
-          if (nowWib >= startDate && nowWib <= endDate) {
-            return await logAndRespond({
-              res,
-              success: false,
-              message: 'Check-in Failed\nYour membership is not active yet.\nCurrent status: "Pending". Please contact the admin for further assistance.',
-              data: null,
-              logParams: {
-                action: 'checkin',
-                entity: 'checkin',
-                entity_id: req.params.id,
-                flag_name: 'checkin - membership status pending',
-                user_name: req.user?.name || 'system',
-                user_email: req.user?.email || null,
-                user_id: auth_user_id,
-                request_body: { ...req.body },
-                ip_address: getClientIp(req),
-                user_agent: getUserAgent(req),
-                message: `Checkin Failed - Membership status is pending`,
-              },
-              statusCode: 400
-            });
-          }
+          return await logAndRespond({
+            res,
+            success: false,
+            message: `Check-in Failed\nYour membership is not active yet.\nCurrent status: "Pending".\nMembership will start on ${startDateFormatted}.\nPlease contact the admin for further assistance.`,
+            data: null,
+            logParams: {
+              action: 'checkin',
+              entity: 'checkin',
+              entity_id: req.params.id,
+              flag_name: 'checkin - membership status pending',
+              user_name: req.user?.name || 'system',
+              user_email: req.user?.email || null,
+              user_id: auth_user_id,
+              request_body: { ...req.body },
+              ip_address: getClientIp(req),
+              user_agent: getUserAgent(req),
+              message: `Checkin Failed - Membership status is pending (starts on ${startDateFormatted})`,
+            },
+            statusCode: 400
+          });
         }
 
         const expiredMembership = await membershipRepository.findRecentExpiredByUserId(user.id);
