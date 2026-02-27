@@ -1,4 +1,5 @@
 import { auditLogRepository } from '../modules/auditlog/auditlog.repository.js';
+import { sendTelegramErrorAlert } from './telegramNotifier.js';
 
 /**
  * Main audit logging function with success/error tracking
@@ -104,10 +105,32 @@ export const logSuccess = async (params) => {
 };
 
 export const logError = async (params) => {
-  return logAudit({
+  const errorLog = await logAudit({
     ...params,
     status: 'error',
   });
+
+  // Auto-send Telegram alert for errors
+  if (errorLog) {
+    // Send telegram notification asynchronously (don't wait for it)
+    sendTelegramErrorAlert({
+      action: params.action,
+      entity: params.entity,
+      entity_id: params.entity_id,
+      flag_name: params.flag_name,
+      message: params.message,
+      user_name: params.user_name,
+      error_code: params.error_code,
+      error_stack: params.error_stack,
+      ip_address: params.ip_address,
+      timestamp: errorLog.timestamp || errorLog.created_at
+    }).catch(err => {
+      // Silently fail - telegram notification should not break the flow
+      console.error('[TELEGRAM] Failed to send error alert:', err.message);
+    });
+  }
+
+  return errorLog;
 };
 
 export const logWarning = async (params) => {
@@ -161,7 +184,7 @@ export const updateAuditLog = async (logId, updates, updatedBy = 'system') => {
       updateData.response_data = JSON.stringify(updateData.response_data);
     }
 
-    await auditLogRepository.update(logId, updateData);
+    const updatedLog = await auditLogRepository.update(logId, updateData);
 
     console.log('[UPDATE AUDIT LOG] Successfully updated audit log:', logId);
 
@@ -172,6 +195,26 @@ export const updateAuditLog = async (logId, updates, updatedBy = 'system') => {
         message: updateData.message,
       });
     }
+
+    // Auto-send Telegram alert if status changed to error
+    if (updateData.status === 'error' && updatedLog) {
+      sendTelegramErrorAlert({
+        action: updatedLog.action,
+        entity: updatedLog.entity,
+        entity_id: updatedLog.entity_id,
+        flag_name: updatedLog.flag_name,
+        message: updateData.message || updatedLog.message,
+        user_name: updatedLog.user_name,
+        error_code: updateData.error_code || updatedLog.error_code,
+        error_stack: updateData.error_stack || updatedLog.error_stack,
+        ip_address: updatedLog.ip_address,
+        timestamp: updatedLog.timestamp || updatedLog.created_at
+      }).catch(err => {
+        console.error('[TELEGRAM] Failed to send error alert on update:', err.message);
+      });
+    }
+
+    return updatedLog;
   } catch (err) {
     console.error('Failed to update audit log:', err);
   }
