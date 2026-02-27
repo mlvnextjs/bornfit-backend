@@ -1037,7 +1037,7 @@ export const personalTrainerSessionController = {
           action: 'update',
           entity: 'personal_trainer_session',
           entity_id: null,
-          flag_name: 'update status PT session (cron)',
+          flag_name: 'update status PT session (manual hit)',
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id || null,

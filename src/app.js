@@ -49,4 +49,11 @@ app.listen(PORT, () => {
   }).catch(err => {
     console.error('❌ Failed to initialize email worker:', err);
   });
+
+  // Start cron jobs
+  import('./cron/index.js').then(() => {
+    console.log('⏰ Cron jobs initialized and scheduled');
+  }).catch(err => {
+    console.error('❌ Failed to initialize cron jobs:', err);
+  });
 });
