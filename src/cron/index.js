@@ -73,6 +73,8 @@ cron.schedule('1 0,12 * * *', async () => {
       duration
     });
   }
+}, {
+  timezone: 'Asia/Jakarta'
 });
 
 // Setiap 6 jam - Update freeze status untuk auto-unfreeze
@@ -117,6 +119,8 @@ cron.schedule('1 0,12 * * *', async () => {
       duration
     });
   }
+}, {
+  timezone: 'Asia/Jakarta'
 });*/
 
 // Setiap hari jam 09:00 WIB - Send membership renewal reminders
@@ -156,6 +160,8 @@ cron.schedule('1 0,12 * * *', async () => {
       duration
     });
   }
+}, {
+  timezone: 'Asia/Jakarta'
 });*/
 
 console.log('✅ Cron jobs scheduled successfully:');
