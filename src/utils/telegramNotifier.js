@@ -41,10 +41,10 @@ export const sendTelegramErrorAlert = async (errorDetails) => {
       timestamp
     } = errorDetails;
 
-    // Format timestamp to WIB
-    const timeWIB = timestamp 
-      ? new Date(timestamp).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
-      : new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+    // Format timestamp to WIB (subtract 7 hours)
+    const dateObj = timestamp ? new Date(timestamp) : new Date();
+    dateObj.setHours(dateObj.getHours() - 7);
+    const timeWIB = dateObj.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
 
     // Build error message for Telegram
     let telegramMessage = `🚨 *BORNFIT ERROR ALERT* 🚨\n\n`;

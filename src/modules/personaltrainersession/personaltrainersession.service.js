@@ -13,7 +13,7 @@ export const personalTrainerSessionService = {
     try {
       const ptSessions = await prisma.personalTrainerSession.findMany({
         where: {
-          is_deleted: false
+          deleted_at: null,
         },
         select: {
           id: true,
