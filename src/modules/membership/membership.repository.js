@@ -58,6 +58,15 @@ export const membershipRepository = {
     });
   },
 
+  findFreezeByUserId: async (user_id) => {
+    return await prisma.membership.findFirst({ 
+      where: { 
+        user_id: Number(user_id), 
+        status: 'frozen',
+      } 
+    });
+  },
+
   findPendingByUserId: async (user_id) => {
     return await prisma.membership.findFirst({
       where: { 
@@ -72,7 +81,8 @@ export const membershipRepository = {
     return await prisma.membership.findFirst({
       where: { 
         user_id: Number(user_id),
-        is_active: false
+        is_active: false,
+        status: 'expired',
       },
       orderBy: {
         end_date: 'desc'

@@ -8,6 +8,7 @@ import { success, error, cleanPrismaError } from '../../utils/apiResponse.js';
 import { getClientIp, getUserAgent, logError } from '../../utils/auditLogger.js';
 import { logAndRespond } from '../../utils/logAndRespond.js';
 import { validate as isValidUUID } from 'uuid';
+import { membershipFreezeRepository } from '../membershipFreeze/membershipFreeze.repository.js';
 
 export const checkinController = {
   // untuk menampilkan semua riwayat checkin
@@ -112,6 +113,8 @@ export const checkinController = {
     const auth_user_id = req.user?.id ? String(req.user?.id) : null;
     try {
       const { qr_code, latitude, longitude } = req.body;
+      const nowUtc = new Date();
+      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
       if (!qr_code) {
         return await logAndRespond({
           res,
@@ -184,14 +187,61 @@ export const checkinController = {
         });
       }
 
-      // Validasi Membership
+      // Validasi Membership untuk data display (bukan error check dulu)
       const membership = await membershipRepository.findFirstActiveByUserId(user.id);
+      const membership_freeze = await membershipRepository.findFreezeByUserId(user.id);
+      
+      // Jika ada freeze, return dengan status frozen tapi tetap tampilkan user data
+      if (membership_freeze) {
+        const { password, ...userDetail } = user;
+        const membership_freeze_plan = await membershipFreezeRepository.findByMembershipId(membership_freeze?.id);
+        let membershipPlan = null;
+        if (membership_freeze && membership_freeze.membership_plan_id) {
+          membershipPlan = await membershipPlanRepository.findById(membership_freeze.membership_plan_id);
+        }
+        
+        const data = {
+          user: {
+            ...userDetail,
+            photo: userDetail.photo || null,
+            membership: membership_freeze || null,
+            membership_plan: membershipPlan || null,
+            membership_freeze_plan: membership_freeze_plan || null,
+          },
+          checkin_status: 'frozen',
+          message: `"${user.name}" Membership is currently frozen. Please contact admin to unfreeze`
+        };
 
-      if (!membership) {
+        return await logAndRespond({
+          res,
+          success: true,
+          message: `QR Code valid but membership is frozen for "${user.name}"`,
+          data,
+          logParams: {
+            action: 'checkin',
+            entity: 'checkin',
+            entity_id: req.params.id,
+            flag_name: 'checkin - membership status freeze (displayed)',
+            user_name: req.user?.name || 'system',
+            user_email: req.user?.email || null,
+            user_id: auth_user_id,
+            request_body: { ...req.body },
+            ip_address: getClientIp(req),
+            user_agent: getUserAgent(req),
+            message: `Membership is frozen for ${user.name}`,
+          },
+          statusCode: 200
+        });
+      }
+
+      // Validasi Membership
+      const membershipCheck = await membershipRepository.findFirstActiveByUserId(user.id);
+
+      if (!membershipCheck) {
         // Cek apakah ada membership dengan status pending
         const pendingMembership = await membershipRepository.findPendingByUserId(user.id);
 
-        // Jika ada membership pending, langsung return karena statusnya belum active
+        // Jika ada membership pending, return dengan status pending tapi tetap tampilkan user data
         if (pendingMembership) {
           const startDate = new Date(pendingMembership.start_date);
           const startDateFormatted = startDate.toLocaleDateString('en-GB', { 
@@ -200,33 +250,48 @@ export const checkinController = {
             year: 'numeric' 
           });
 
+          const { password, ...userDetail } = user;
+          let membershipPlan = null;
+          if (pendingMembership.membership_plan_id) {
+            membershipPlan = await membershipPlanRepository.findById(pendingMembership.membership_plan_id);
+          }
+
+          const data = {
+            user: {
+              ...userDetail,
+              photo: userDetail.photo || null,
+              membership: pendingMembership,
+              membership_plan: membershipPlan || null,
+            },
+            checkin_status: 'pending',
+            message: `"${user.name}" membership is not active yet. Current status: "Pending". Membership will start on ${startDateFormatted}.`
+          };
+
           return await logAndRespond({
             res,
-            success: false,
-            message: `Check-in Failed\nYour membership is not active yet.\nCurrent status: "Pending".\nMembership will start on ${startDateFormatted}.\nPlease contact the admin for further assistance.`,
-            data: null,
+            success: true,
+            message: `QR Code valid but membership is pending for "${user.name}"`,
+            data,
             logParams: {
               action: 'checkin',
               entity: 'checkin',
               entity_id: req.params.id,
-              flag_name: 'checkin - membership status pending',
+              flag_name: 'checkin - membership status pending (displayed)',
               user_name: req.user?.name || 'system',
               user_email: req.user?.email || null,
               user_id: auth_user_id,
               request_body: { ...req.body },
               ip_address: getClientIp(req),
               user_agent: getUserAgent(req),
-              message: `Checkin Failed - Membership status is pending (starts on ${startDateFormatted})`,
+              message: `Membership is pending for ${user.name} (starts on ${startDateFormatted})`,
             },
-            statusCode: 400
+            statusCode: 200
           });
         }
 
         const expiredMembership = await membershipRepository.findRecentExpiredByUserId(user.id);
 
-        if (expiredMembership) {
-          const nowUtc = new Date();
-          const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
+        if (expiredMembership) {          
           const endDate = new Date(expiredMembership.end_date);
           
           // Hitung selisih hari antara sekarang dan end_date
@@ -242,7 +307,7 @@ export const checkinController = {
           return await logAndRespond({
             res,
             success: false,
-            message: `Check-in Failed\nYour membership has expired ${diffDays} day${diffDays > 1 ? 's' : ''} ago on ${expiredDateFormatted}.\nPlease renew your membership to continue access.`,
+            message: `Check-in Failed\n"${user.name}" membership has expired ${diffDays} day${diffDays > 1 ? 's' : ''} ago on ${expiredDateFormatted}.\nPlease renew your membership to continue access.`,
             data: null,
             logParams: {
               action: 'checkin',
@@ -290,7 +355,7 @@ export const checkinController = {
               statusCode: 400
             });
           }*/
-        }
+        }        
 
         return await logAndRespond({
           res,
@@ -312,46 +377,12 @@ export const checkinController = {
           },
           statusCode: 404
         });
-      }
-
-        // Ambil data membership plan
-        let membershipPlan = null;
-        if (membership.membership_plan_id) {
-          membershipPlan = await membershipPlanRepository.findById(membership.membership_plan_id);
-        }
-
-      // Penyesuaian waktu untuk zona waktu WIB (UTC + 7 jam)
-      const nowUtc = new Date();
-      // Hitungan untuk Waktu Indonesia Barat (WIB)
-      const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000); 
+      }      
 
       const endDate = new Date(membership.end_date);
       // Asumsi end_date di DB disimpan sebagai WIB dan dikonversi ke UTC agar
       // perbandingan dengan nowUtc valid
-      const endDateAsUtc = new Date(endDate.getTime() - 7 * 60 * 60 * 1000); 
-      
-      if (membership.status === 'frozen') {
-        return await logAndRespond({
-          res,
-          success: false,
-          message: 'Checkin Failed - Membership is currently frozen. Please contact admin to unfreeze',
-          data: null,
-          logParams: {
-            action: 'checkin',
-            entity: 'checkin',
-            entity_id: req.params.id,
-            flag_name: 'checkin - membership status freeze',
-            user_name: req.user?.name || 'system',
-            user_email: req.user?.email || null,
-            user_id: auth_user_id,
-            request_body: { ...req.body },
-            ip_address: getClientIp(req),
-            user_agent: getUserAgent(req),
-            message: `Checkin Failed - Membership is currently frozen. Please contact admin to unfreeze`,
-          },
-          statusCode: 400
-        });
-      }
+      const endDateAsUtc = new Date(endDate.getTime() - 7 * 60 * 60 * 1000);       
 
       if (membership.is_active === false || endDateAsUtc < nowUtc) {
         return await logAndRespond({
@@ -383,9 +414,6 @@ export const checkinController = {
         created_at: nowWib,
         latitude: latitude ?? null,
         longitude: longitude ?? null,
-        // Tambahkan field ptsession_id jika ada sesi PT yang ingin dicatat 
-        // secara eksplisit saat checkin. Jika tidak, biarkan null. 
-        // Untuk kode ini, kita biarkan null dan ambil detail sesi PT untuk respons saja.
       });
 
       // --- AMBIL DATA PT SESSI TERKAIT (untuk respons) ---
@@ -422,6 +450,12 @@ export const checkinController = {
               } : null,
           };
       }));      
+
+      // Ambil data membership plan
+      let membershipPlan = null;
+      if (membership.membership_plan_id) {
+        membershipPlan = await membershipPlanRepository.findById(membership.membership_plan_id);
+      }
 
       // Bersihkan data user dari password sebelum respons
       const { password, ...userDetail } = user;
