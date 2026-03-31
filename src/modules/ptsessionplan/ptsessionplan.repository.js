@@ -20,7 +20,7 @@ export const ptSessionPlanRepository = {
     });
   },
 
-  findBySearchPaginated: async (search, { page = 1, limit = 10 }) => {
+  findBySearchPaginated: async (search, { page = 1, limit = 10, includeDeleted = false }) => {
     const skip = (page - 1) * limit;
     // 1. Cek apakah input adalah angka valid
     const searchAsNumber = Number(search);
@@ -39,9 +39,8 @@ export const ptSessionPlanRepository = {
 
     // 4. Masukkan ke dalam where clause
     const where = {
-        is_deleted: false,
-        deleted_at: null,
-        OR: orConditions
+      ...(includeDeleted ? {} : { is_deleted: false, deleted_at: null }),
+      OR: orConditions
     };
     const plans = await prisma.pTSessionPlan.findMany({
       where,
@@ -86,9 +85,9 @@ export const ptSessionPlanRepository = {
     });
   },
 
-  findAllPaginated: async ({ page = 1, limit = 10 }) => {
+  findAllPaginated: async ({ page = 1, limit = 10, includeDeleted = false }) => {
     const skip = (page - 1) * limit;
-    const where = { is_deleted: false, deleted_at: null };
+    const where = includeDeleted ? {} : { is_deleted: false, deleted_at: null };
     const plans = await prisma.pTSessionPlan.findMany({
       where,
       skip,

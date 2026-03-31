@@ -11,11 +11,12 @@ export const ptSessionPlanController = {
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.limit) || 10;
         const search = req.query.search;
+        const includeDeleted = ['true', '1', 'yes'].includes(String(req.query.includeDeleted || '').toLowerCase());
         let result;
         if (search) {
-          result = await ptSessionPlanRepository.findBySearchPaginated(search, { page, limit });
+          result = await ptSessionPlanRepository.findBySearchPaginated(search, { page, limit, includeDeleted });
         } else {
-          result = await ptSessionPlanRepository.findAllPaginated({ page, limit });
+          result = await ptSessionPlanRepository.findAllPaginated({ page, limit, includeDeleted });
         }
         return await logAndRespond({
           res,
@@ -30,7 +31,7 @@ export const ptSessionPlanController = {
             user_name: req.user?.name || 'system',
             user_email: req.user?.email || null,
             user_id: req.user?.id ? String(req.user?.id) : null,
-            request_body: { page, limit, search },
+            request_body: { page, limit, search, includeDeleted },
             ip_address: getClientIp(req),
             user_agent: getUserAgent(req),
             message: `PT session plans fetched successfully${search ? ` with search term: ${search}` : ''}`,
@@ -51,7 +52,7 @@ export const ptSessionPlanController = {
             user_name: req.user?.name || 'system',
             user_email: req.user?.email || null,
             user_id: req.user?.id ? String(req.user?.id) : null,
-            request_body: { page: req.query.page, limit: req.query.limit, search: req.query.search },
+            request_body: { page: req.query.page, limit: req.query.limit, search: req.query.search, includeDeleted: req.query.includeDeleted },
             ip_address: getClientIp(req),
             user_agent: getUserAgent(req),
             message: `Failed to fetch PT session plans: ${err.message}`,
@@ -64,7 +65,8 @@ export const ptSessionPlanController = {
     try {
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 10;
-      const result = await ptSessionPlanRepository.findAllPaginated({ page, limit });
+      const includeDeleted = ['true', '1', 'yes'].includes(String(req.query.includeDeleted || '').toLowerCase());
+      const result = await ptSessionPlanRepository.findAllPaginated({ page, limit, includeDeleted });
       return await logAndRespond({
         res,
         success: true,
@@ -78,7 +80,7 @@ export const ptSessionPlanController = {
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id ? String(req.user?.id) : null,
-          request_body: { page, limit },
+          request_body: { page, limit, includeDeleted },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
           message: 'PT session plans fetched successfully with pagination',
@@ -99,7 +101,7 @@ export const ptSessionPlanController = {
           user_name: req.user?.name || 'system',
           user_email: req.user?.email || null,
           user_id: req.user?.id ? String(req.user?.id) : null,
-          request_body: { page: req.query.page, limit: req.query.limit },
+          request_body: { page: req.query.page, limit: req.query.limit, includeDeleted: req.query.includeDeleted },
           ip_address: getClientIp(req),
           user_agent: getUserAgent(req),
           message: `Failed to fetch paginated PT session plans: ${err.message}`,
