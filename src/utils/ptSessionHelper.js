@@ -45,7 +45,8 @@ export function calculateEndDate(startDate, plan) {
 
 /**
  * Get effective end date for PT session
- * For active sessions: calculate from plan (retroactive updates apply)
+ * For active sessions: calculate from plan (retroactive updates apply),
+ * but honor persisted manual end_date when it differs from plan calculation.
  * For expired/completed sessions: use snapshot from database
  * @param {Object} ptSession - PersonalTrainerSession object with status, start_date, end_date, and pt_session_plan
  * @returns {Date} Effective end date
@@ -55,9 +56,21 @@ export function getEffectiveEndDate(ptSession) {
     throw new Error('ptSession is required');
   }
 
-  // For active sessions, calculate from plan to allow retroactive updates
+  // For active sessions, calculate from plan by default.
+  // If persisted end_date differs, treat it as an admin/manual override.
   if (ptSession.status === 'active' && ptSession.pt_session_plan) {
-    return calculateEndDate(ptSession.start_date, ptSession.pt_session_plan);
+    const calculatedEndDate = calculateEndDate(ptSession.start_date, ptSession.pt_session_plan);
+    const persistedEndDate = ptSession.end_date ? new Date(ptSession.end_date) : null;
+
+    if (persistedEndDate && !Number.isNaN(persistedEndDate.getTime())) {
+      const deltaMs = Math.abs(persistedEndDate.getTime() - calculatedEndDate.getTime());
+      const compareToleranceMs = 1000;
+      if (deltaMs > compareToleranceMs) {
+        return persistedEndDate;
+      }
+    }
+
+    return calculatedEndDate;
   }
 
   // For expired/completed sessions, use historical snapshot
