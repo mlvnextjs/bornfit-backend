@@ -652,10 +652,22 @@ export const personalTrainerSessionController = {
   update: async (req, res) => {
     try {
           const user = req.user;
+          const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
           const auth_user_id = req.user?.id ? String(req.user?.id) : null;
           const nowUtc = new Date();
           const nowWib = new Date(nowUtc.getTime() + 7 * 60 * 60 * 1000);
           const data = { ...req.body, updated_by: auth_user_id, updated_at: nowWib };
+          const manualEndDateOverride =
+            isAdmin &&
+            (
+              req.body?.manual_end_date_override === true ||
+              req.body?.manual_end_date_override === 'true' ||
+              req.body?.manual_end_date_override === 1 ||
+              req.body?.manual_end_date_override === '1'
+            );
+
+          // Jangan simpan field kontrol override ke tabel.
+          delete data.manual_end_date_override;
 
           const oldSession = await personalTrainerSessionRepository.findById(req.params.id);
           let planName = '';
@@ -678,6 +690,22 @@ export const personalTrainerSessionController = {
           const planChanged = data.pt_session_plan_id && data.pt_session_plan_id != oldSession.pt_session_plan_id;
           const memberChanged = data.user_member_id && data.user_member_id != oldSession.user_member_id;
           const startDateChanged = data.start_date && new Date(data.start_date).getTime() !== new Date(oldSession.start_date).getTime();
+          const requestedEndDate = data.end_date ? new Date(data.end_date) : null;
+          const hasValidManualEndDate =
+            manualEndDateOverride &&
+            requestedEndDate &&
+            !Number.isNaN(requestedEndDate.getTime());
+
+          const applyStatusFromRange = (startDate, endDate) => {
+            const now = new Date();
+            if (startDate > nowWib) {
+              data.status = 'pending';
+            } else if (now > endDate) {
+              data.status = 'expired';
+            } else {
+              data.status = 'active';
+            }
+          };
           
           // Hitung end_date otomatis jika start_date atau plan diubah menggunakan helper
           if ((data.start_date || planChanged) && data.pt_session_plan_id) {
@@ -686,20 +714,8 @@ export const personalTrainerSessionController = {
               const timestamp = new Date().toISOString();
               data.qr_code = `ptsession_${planName}_${memberName}_${timestamp}`;
               const startDate = data.start_date ? new Date(data.start_date) : new Date(oldSession.start_date);
-              data.end_date = calculateEndDate(startDate, plan);
-              
-              // Auto-update status berdasarkan start_date dan end_date
-              const now = new Date();
-              if (startDate > nowWib) {
-                // Start date di masa depan
-                data.status = 'pending';
-              } else if (now > data.end_date) {
-                // Sudah melewati end date
-                data.status = 'expired';
-              } else {
-                // Sedang aktif (start_date <= now <= end_date)
-                data.status = 'active';
-              }
+              data.end_date = hasValidManualEndDate ? requestedEndDate : calculateEndDate(startDate, plan);
+              applyStatusFromRange(startDate, data.end_date);
             }
           } else if (startDateChanged || planChanged) {
             // Jika hanya start_date yang berubah (tanpa plan_id di request body), 
@@ -707,21 +723,14 @@ export const personalTrainerSessionController = {
             const plan = await import('../ptsessionplan/ptsessionplan.repository.js').then(mod => mod.ptSessionPlanRepository.findById(oldSession.pt_session_plan_id));
             if (plan) {
               const startDate = data.start_date ? new Date(data.start_date) : new Date(oldSession.start_date);
-              data.end_date = calculateEndDate(startDate, plan);
-              
-              // Auto-update status berdasarkan start_date dan end_date
-              const now = new Date();
-              if (startDate > nowWib) {
-                // Start date di masa depan
-                data.status = 'pending';
-              } else if (now > data.end_date) {
-                // Sudah melewati end date
-                data.status = 'expired';
-              } else {
-                // Sedang aktif (start_date <= now <= end_date)
-                data.status = 'active';
-              }
+              data.end_date = hasValidManualEndDate ? requestedEndDate : calculateEndDate(startDate, plan);
+              applyStatusFromRange(startDate, data.end_date);
             }
+          } else if (hasValidManualEndDate) {
+            // Kasus admin hanya ingin extend/revise end_date tanpa ubah plan/start_date.
+            const startDate = data.start_date ? new Date(data.start_date) : new Date(oldSession.start_date);
+            data.end_date = requestedEndDate;
+            applyStatusFromRange(startDate, data.end_date);
           }
 
           const updated = await personalTrainerSessionRepository.update(req.params.id, data);
